@@ -16,8 +16,10 @@ Pro camera (1920×1080), `region.swift` on that capture, and each Python script 
 
 ## Building
 
-`capture.swift` needs camera permission, so it runs from an app bundle (see the
-[workbench README](../README.md)). On the macOS host, with Xcode or its command-line tools:
+`capture.swift` needs camera permission. A plain `swiftc` build run from a terminal should get it
+through the terminal app, as the Bluetooth probes do, but that is untested for the camera. The app
+bundle works from anywhere, an agent's shell included (see the [workbench README](../README.md)).
+On the macOS host, with Xcode or its command-line tools:
 
 ```bash
 workbench/light_meter/build.sh <outdir>

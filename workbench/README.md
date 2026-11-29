@@ -32,8 +32,10 @@ than `//tools/`.
 | [`ble_probe/`](ble_probe/README.md) | macOS host | Bluetooth Low Energy scan, GATT dump, and scripted writes |
 | [`light_meter/`](light_meter/README.md) | macOS host | Colour and brightness of a camera region over time |
 
-`macos_app.sh` is shared by the host tools: it compiles Swift sources into the minimal app bundle
-macOS requires before it lets a process use Bluetooth or the camera. macOS judges a binary started
-from a shell by the app that launched it, and refuses a process whose bundle doesn't declare the
-matching usage key, so these tools run from a bundle launched with `open`. Each build is ad-hoc
-signed, and macOS may ask for permission again after a rebuild.
+macOS grants Bluetooth and camera access to the app responsible for a process. From a terminal,
+that's the terminal: a plain `swiftc` build of a host tool works, and macOS asks once on the
+terminal's behalf (checked for Bluetooth from Ghostty). From an app that doesn't declare the
+matching usage key — Claude, for one — the process is killed instead. A bundle launched with
+`open` is its own responsible app, so it works from anywhere; `macos_app.sh`, shared by the host
+tools, builds one. Each build is ad-hoc signed, and macOS may ask for permission again after a
+rebuild.

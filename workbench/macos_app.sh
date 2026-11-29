@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Compile Swift sources into a minimal, ad-hoc-signed macOS app bundle that declares one privacy
-# usage key. macOS lets a process use the camera, Bluetooth and the like only if its bundle declares
-# the matching key, and it judges a binary started from a shell by the app that launched it; see
-# README.md. Runs on the macOS host.
+# usage key. Launched with `open`, the bundle is its own responsible app for macOS's privacy checks,
+# so the tool works even when started by an app that lacks the key; see README.md. Runs on the
+# macOS host.
 # Usage: macos_app.sh <outdir> <AppName> <usage-key> <usage-text> <source.swift>...
 set -euo pipefail
 

@@ -2,7 +2,8 @@
 
 Three small CoreBluetooth programs for finding and talking to a Bluetooth Low Energy device from a
 Mac. They need the Mac's radio, so they run on the macOS host (Docker Desktop's VM has no
-Bluetooth), each from its own app bundle (see the [workbench README](../README.md)).
+Bluetooth). From a terminal, a plain `swiftc` build of each works; the app bundles below let them
+run from anywhere, an agent's shell included (see the [workbench README](../README.md)).
 
 - **`BLEScan`** (`scan.swift`): a passive scan. It prints a table of what it heard and writes
   every advertisement — name, signal strength, manufacturer data, services — to JSON.
@@ -33,7 +34,8 @@ permission on its first run.
 
 ## Running
 
-Launch each with `open`, so macOS attributes it to its own bundle:
+From a terminal, `swiftc -O workbench/ble_probe/scan.swift -o blescan` and run `./blescan` with
+the same arguments. Otherwise launch the bundles with `open`, so macOS attributes each to itself:
 
 ```bash
 open -W -n --stdout <log> --stderr <log> <outdir>/BLEScan.app --args [seconds] [out.json]
