@@ -26,7 +26,7 @@ ARG RUFF_VERSION=0.17.6
 # binary lands on PATH for CI, pre-commit, and the `astral-sh.ty` editor
 # extension. UV_TOOL_{BIN_DIR,DIR} are shared across all uv tool installs.
 # renovate: datasource=pypi depName=ty
-ARG TY_VERSION=0.0.112
+ARG TY_VERSION=0.0.113
 # pre-commit: the hook runner. Installed via `uv tool install` (not pip) so
 # we have a single Python package manager in the devcontainer; the binary
 # lands at /usr/local/bin/pre-commit, so post-create.sh and any contributor
@@ -55,7 +55,7 @@ RUN uv tool install --no-cache "ruff==${RUFF_VERSION}" \
 ARG COSMIC_RAY_VERSION=8.9.0
 RUN uv tool install --no-cache "cosmic-ray==${COSMIC_RAY_VERSION}"
 # renovate: datasource=pypi depName=check-jsonschema
-ARG CHECK_JSONSCHEMA_VERSION=0.39.0
+ARG CHECK_JSONSCHEMA_VERSION=0.40.0
 RUN uv tool install --no-cache "check-jsonschema==${CHECK_JSONSCHEMA_VERSION}"
 
 # Interactive Python for the devcontainer: a prebuilt uv-managed CPython, not the
