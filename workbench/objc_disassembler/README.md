@@ -5,12 +5,13 @@ macOS app's executable), annotating each instruction with the selectors, strings
 symbols it references. It reads the binary directly, so it needs no Xcode and runs in the
 devcontainer.
 
-No automated tests. Last checked by hand on 2026-11-27 against MeRGBW for iOS 1.2.3. `dis` over
-`LEDCommandAnalysislogic` matched the original analysis output except for 19 annotations, each on
-a load through a register that had since been overwritten. The original output had wrongly
-attributed those loads, and the register tracking now drops them. `classes`, `callers`, `selusers`
-and `scanall` ran with nothing skipped. Every class's class methods were listed, and UTF-16
-`CFString`s (the app's Chinese dialogs) decoded.
+No automated tests. Last checked by hand on 2026-11-29 against MeRGBW for iOS 1.2.3. `selusers .`
+ran over every method without crashing, skipping only the 776 `CFString`s whose characters are in
+`__bss`. `callers` and `scanall` for `configSystemModeSpeed:` found `LEDSceneView
+-speedTouchUp:`'s tail call as well as the two ordinary sends. `dis` over
+`LEDCommandAnalysislogic` labelled every `classref` load except four in `analysisData:WithDevice:`,
+the one method with a jump table. `classes` ran with nothing skipped, and UTF-16 `CFString`s (the
+app's Chinese dialogs) decoded.
 
 ## Running
 
@@ -43,13 +44,27 @@ Recent Xcode output differs from what older Mach-O tools expect:
   own method list; they appear as classes named `CAT:<category>`.
 - **Register tracking.** Annotations come from following `adrp`/`add`/`ldr` arithmetic. A register
   is forgotten whenever anything else writes it (including its `w` half), and calls forget the
-  caller-saved registers, so a load is labelled only with an address it really computed.
+  caller-saved registers, so a load is labelled only with an address it really computed. Tracking
+  runs over a method's basic blocks: a register is known where a block starts only if every direct
+  branch and fall-through into it agrees, so a value set before a `b` is not carried into code that
+  only a jump reaches. A jump table could land on any block, so in a method with an indirect jump
+  (`br`) every block starts with nothing known. A load through an index register (`ldr x0, [x8,
+  x9]`) is not labelled.
+- **Tail calls.** A method ending in a send branches to its selector stub with `b` rather than
+  `bl`; `callers` and `scanall` count both. Both see only sends through `__objc_stubs`. A method
+  that sends through a stub never loads the selector reference, so `selusers` lists neither kind of
+  send; code that calls `objc_msgSend` directly loads it into `x1` itself, which `selusers` lists
+  and `callers` and `scanall` do not.
 - **`CFString` encodings.** Constant strings are UTF-8 unless their flags (`0x…d0`) mark them
-  UTF-16LE.
+  UTF-16LE. Some SDKs point a `CFString`'s characters into zerofill memory (`__bss`) they fill at
+  run time; those are skipped, since the file holds no text for them.
 
 ## Limits
 
 - arm64 only; for a universal binary it takes the arm64 slice.
 - Objective-C metadata only: pure Swift classes and functions show up as unnamed code at best.
+- A jump-table target in the middle of a basic block (a `switch` case reached by falling through
+  from the case before it, with no branch between) still inherits the registers of the code above
+  it.
 - App Store binaries are FairPlay-encrypted. It reads them as installed, which works only when the
   encrypted range (`cryptsize` in `LC_ENCRYPTION_INFO_64`) is small or the binary was decrypted.

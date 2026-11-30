@@ -3,8 +3,8 @@
 Usage:
   objcdis.py BIN classes CLASS_REGEX                   list the methods of matching classes
   objcdis.py BIN dis CLASS SELECTOR_REGEX              disassemble matching methods of one class
-  objcdis.py BIN callers SELECTOR_REGEX [CLASS_REGEX]  methods that send a matching selector
-  objcdis.py BIN selusers SELECTOR_REGEX [CLASS_REGEX] methods that load a matching selector
+  objcdis.py BIN callers SELECTOR_REGEX [CLASS_REGEX]  methods that send (or tail-send) a selector
+  objcdis.py BIN selusers SELECTOR_REGEX [CLASS_REGEX] methods that load a selector reference
   objcdis.py BIN scanall SELECTOR_REGEX                every send of a matching selector in __text
   objcdis.py BIN addr HEX_ADDR ...                     disassemble the functions at addresses
   objcdis.py BIN cfstr HEX_ADDR ...                    decode CFString constants at addresses
@@ -28,8 +28,15 @@ b = fat.take(lief.MachO.Header.CPU_TYPE.ARM64) if fat.size > 1 else fat.at(0)
 BASE = b.imagebase
 
 
+_reported = set()
+
+
 def skipped(what, err):
-    print(f"skipped {what}: {err}", file=sys.stderr)
+    """Report something unparsed on stderr, once however many times it is reached."""
+    line = f"skipped {what}: {err}"
+    if line not in _reported:
+        _reported.add(line)
+        print(line, file=sys.stderr)
 
 
 def mem(addr, n):
@@ -60,15 +67,35 @@ def in_sect(addr, seg, name):
     return s is not None and s.virtual_address <= addr < s.virtual_address + s.size
 
 
+def section_at(addr):
+    return next(
+        (s for s in b.sections if s.virtual_address <= addr < s.virtual_address + s.size), None
+    )
+
+
+CFSTRING_SIZE = 32  # isa, flags, characters pointer, length
+_T = lief.MachO.Section.TYPE
+ZEROFILL = {_T.ZEROFILL, _T.GB_ZEROFILL, _T.THREAD_LOCAL_ZEROFILL}
+
+
 def cfstring(addr):
-    """Text of the CFString struct at addr: UTF-16LE when its flags say so, else UTF-8."""
+    """Text of the CFString struct at addr: UTF-16LE when its flags say so, else UTF-8.
+
+    Raises ValueError when its characters are not all inside one section the file holds; some
+    SDKs point them into zerofill memory they fill at run time.
+    """
     flags = int.from_bytes(mem(addr + 8, 8), "little")
     p, n = ptr(addr + 16), int.from_bytes(mem(addr + 24, 8), "little")
     if not p:
         return None
-    if (flags & 0xFF) == 0xD0:
-        return mem(p, n * 2).decode("utf-16le", "replace")
-    return mem(p, n).decode("utf-8", "replace")
+    utf16 = (flags & 0xFF) == 0xD0
+    size = n * 2 if utf16 else n
+    home = section_at(p)
+    if home is None or p + size > home.virtual_address + home.size:
+        raise ValueError(f"{size} bytes at {p:#x} are not inside one section")
+    if home.type in ZEROFILL:
+        raise ValueError(f"characters at {p:#x} are in {home.name}, filled at run time")
+    return mem(p, size).decode("utf-16le" if utf16 else "utf-8", "replace")
 
 
 def describe(addr):
@@ -76,7 +103,14 @@ def describe(addr):
         return repr(cstr(addr))
     for seg in ("__DATA", "__DATA_CONST"):
         if in_sect(addr, seg, "__cfstring"):
-            text = cfstring(addr)
+            if (addr - sections[(seg, "__cfstring")].virtual_address) % CFSTRING_SIZE:
+                skipped(f"CFString at {addr:#x}", "not at the start of a CFString struct")
+                return None
+            try:
+                text = cfstring(addr)
+            except ValueError as e:
+                skipped(f"CFString at {addr:#x}", e)
+                return None
             return "@" + repr(text) if text is not None else None
         if in_sect(addr, seg, "__objc_selrefs"):
             p = ptr(addr)
@@ -124,6 +158,7 @@ def track(ins, regs):
         and len(ops) == 2
         and ops[1].type == capstone.arm64.ARM64_OP_MEM
         and xreg(ops[1].mem.base) in regs
+        and ops[1].mem.index == 0  # an index register makes the address unknown
     ):
         computed = regs[xreg(ops[1].mem.base)] + ops[1].mem.disp
     if ins.mnemonic in ("bl", "blr", "blraa", "blrab", "blraaz", "blrabz"):
@@ -134,6 +169,75 @@ def track(ins, regs):
     if keep:
         regs[keep[0]] = keep[1]
     return computed
+
+
+BRANCHES = {"b", "cbz", "cbnz", "tbz", "tbnz"}  # plus b.<cond>; the target is the last operand
+INDIRECT_JUMPS = {"br", "braa", "brab", "braaz", "brabz"}
+BLOCK_ENDS = {"b", "ret", "retaa", "retab"} | INDIRECT_JUMPS
+
+
+def branch_target(ins):
+    if (ins.mnemonic in BRANCHES or ins.mnemonic.startswith("b.")) and ins.operands:
+        op = ins.operands[-1]
+        if op.type == capstone.arm64.ARM64_OP_IMM:
+            return op.imm
+    return None
+
+
+def tracked(code, addr):
+    """Disassemble code at addr, yielding (instruction, address track() computed or None).
+
+    Registers are tracked over the code's basic blocks: a register is known at the start of a
+    block only when every direct branch and fall-through into it agrees on its value. An
+    indirect jump (a jump table, say) could land on any block, so in code that has one every
+    block starts with nothing known; a target in the middle of a block is still missed.
+    """
+    insns = list(md.disasm(code, addr))
+    if not insns:
+        return
+    index = {ins.address: n for n, ins in enumerate(insns)}
+    leaders = {0}
+    for n, ins in enumerate(insns):
+        t = branch_target(ins)
+        if t in index:
+            leaders.add(index[t])
+        if t is not None or ins.mnemonic in BLOCK_ENDS:
+            leaders.add(n + 1)
+    starts = sorted(n for n in leaders if n < len(insns))
+    ends = [*starts[1:], len(insns)]
+    block_at = {s: k for k, s in enumerate(starts)}
+    succs = []
+    for k, end in enumerate(ends):
+        last, out = insns[end - 1], []
+        t = branch_target(last)
+        if t in index:
+            out.append(block_at[index[t]])
+        if last.mnemonic not in BLOCK_ENDS and k + 1 < len(starts):
+            out.append(k + 1)
+        succs.append(out)
+    reached = {s for out in succs for s in out}
+    indirect = any(ins.mnemonic in INDIRECT_JUMPS for ins in insns)
+    entry = [{} if indirect or k == 0 or k not in reached else None for k in range(len(starts))]
+
+    def run(k, regs):
+        return [track(ins, regs) for ins in insns[starts[k] : ends[k]]]
+
+    work = [k for k, regs in enumerate(entry) if regs is not None]
+    while work:
+        k = work.pop()
+        regs = dict(entry[k])
+        run(k, regs)
+        for s in succs[k]:
+            met = (
+                regs
+                if entry[s] is None
+                else {r: v for r, v in entry[s].items() if v == regs.get(r)}
+            )
+            if met != entry[s]:
+                entry[s] = met
+                work.append(s)
+    for k in range(len(starts)):
+        yield from zip(insns[starts[k] : ends[k]], run(k, dict(entry[k] or {})), strict=True)
 
 
 stubs = {}
@@ -258,11 +362,9 @@ def func_end(addr):
 def disasm(addr):
     end = func_end(addr)
     code = mem(addr, end - addr)
-    regs = {}
-    for ins in md.disasm(code, addr):
+    for ins, a in tracked(code, addr):
         note = ""
         ops = ins.operands
-        a = track(ins, regs)
         if a is not None:
             note = describe(a) or hex(a)
         elif ins.mnemonic in ("bl", "b") and ops and ops[0].type == capstone.arm64.ARM64_OP_IMM:
@@ -295,7 +397,10 @@ elif cmd == "dis":
             for m in c.methods:
                 if rx.search(m.name):
                     if not m.address:
-                        skipped(f"{cls} {m.name}", "no implementation address")
+                        skipped(
+                            f"{cls} {'-' if m.is_instance else '+'}{m.name}",
+                            "no implementation address",
+                        )
                         continue
                     print(f"\n### {'-' if m.is_instance else '+'}[{cls} {m.name}] @{m.address:x}")
                     disasm(m.address)
@@ -313,12 +418,13 @@ if cmd == "callers":
             try:
                 code = mem(m.address, func_end(m.address) - m.address)
             except Exception as e:
-                skipped(f"body of {c.name} {m.name}", e)
+                skipped(f"body of {c.name} {'-' if m.is_instance else '+'}{m.name}", e)
                 continue
             for ins in md.disasm(code, m.address):
-                if ins.mnemonic == "bl" and ins.operands[0].imm in targets:
+                if ins.mnemonic in ("bl", "b") and ins.operands[0].imm in targets:
                     sign = "-" if m.is_instance else "+"
-                    print(f"{c.name} {sign}{m.name} -> {targets[ins.operands[0].imm]}")
+                    tail = " (tail call)" if ins.mnemonic == "b" else ""
+                    print(f"{c.name} {sign}{m.name} -> {targets[ins.operands[0].imm]}{tail}")
 
 if cmd == "addr":
     for a in sys.argv[3:]:
@@ -338,17 +444,15 @@ if cmd == "selusers":
             try:
                 code = mem(m.address, func_end(m.address) - m.address)
             except Exception as e:
-                skipped(f"body of {c.name} {m.name}", e)
+                skipped(f"body of {c.name} {'-' if m.is_instance else '+'}{m.name}", e)
                 continue
-            regs = {}
-            for ins in md.disasm(code, m.address):
-                a = track(ins, regs)
+            for _, a in tracked(code, m.address):
                 d = describe(a) if a is not None else None
                 if d and d.startswith("sel:") and rx.search(d[4:]):
                     print(f"{c.name} {'-' if m.is_instance else '+'}{m.name} loads {d}")
 
 if cmd == "scanall":
-    # every bl in __text to a selector stub matching the regex, with the enclosing function start
+    # every bl or b in __text to a selector stub matching the regex, with the enclosing function
     import bisect
 
     rx = re.compile(sys.argv[3])
@@ -358,7 +462,8 @@ if cmd == "scanall":
     md.detail = False
     for off in range(0, tx.size, 4):
         w = int.from_bytes(data[off : off + 4], "little")
-        if w >> 26 == 0b100101:  # BL imm26
+        op = {0b100101: "bl", 0b000101: "b"}.get(w >> 26)  # BL / B imm26
+        if op:
             imm = w & 0x3FFFFFF
             if imm & 0x2000000:
                 imm -= 1 << 26
@@ -367,7 +472,7 @@ if cmd == "scanall":
             if t in targets:
                 i = bisect.bisect_right(starts, pc) - 1
                 func = f"@{starts[i]:x}" if i >= 0 else "@? (before the first function start)"
-                print(f"bl @{pc:x} in func {func} -> {targets[t]}")
+                print(f"{op} @{pc:x} in func {func} -> {targets[t]}")
 
 if cmd == "cfstr":
     # decode CFString structs (UTF-16 or ASCII) at the given addresses
@@ -375,4 +480,7 @@ if cmd == "cfstr":
         addr = int(a, 16)
         flags = int.from_bytes(mem(addr + 8, 8), "little")
         n = int.from_bytes(mem(addr + 24, 8), "little")
-        print(f"{a}: flags=0x{flags:x} len={n} {cfstring(addr)!r}")
+        try:
+            print(f"{a}: flags=0x{flags:x} len={n} {cfstring(addr)!r}")
+        except ValueError as e:
+            skipped(f"CFString at {a}", e)
