@@ -158,6 +158,7 @@ def track(ins, regs):
         and len(ops) == 2
         and ops[1].type == capstone.arm64.ARM64_OP_MEM
         and xreg(ops[1].mem.base) in regs
+        and ops[1].mem.index == 0  # an index register makes the address unknown
     ):
         computed = regs[xreg(ops[1].mem.base)] + ops[1].mem.disp
     if ins.mnemonic in ("bl", "blr", "blraa", "blrab", "blraaz", "blrabz"):
@@ -171,7 +172,8 @@ def track(ins, regs):
 
 
 BRANCHES = {"b", "cbz", "cbnz", "tbz", "tbnz"}  # plus b.<cond>; the target is the last operand
-BLOCK_ENDS = {"b", "br", "braa", "brab", "braaz", "brabz", "ret", "retaa", "retab"}
+INDIRECT_JUMPS = {"br", "braa", "brab", "braaz", "brabz"}
+BLOCK_ENDS = {"b", "ret", "retaa", "retab"} | INDIRECT_JUMPS
 
 
 def branch_target(ins):
@@ -186,8 +188,9 @@ def tracked(code, addr):
     """Disassemble code at addr, yielding (instruction, address track() computed or None).
 
     Registers are tracked over the code's basic blocks: a register is known at the start of a
-    block only when every branch and fall-through into it agrees on its value. A block nothing
-    in the code reaches (a jump-table target, say) starts with nothing known.
+    block only when every direct branch and fall-through into it agrees on its value. An
+    indirect jump (a jump table, say) could land on any block, so in code that has one every
+    block starts with nothing known; a target in the middle of a block is still missed.
     """
     insns = list(md.disasm(code, addr))
     if not insns:
@@ -213,7 +216,8 @@ def tracked(code, addr):
             out.append(k + 1)
         succs.append(out)
     reached = {s for out in succs for s in out}
-    entry = [{} if k == 0 or k not in reached else None for k in range(len(starts))]
+    indirect = any(ins.mnemonic in INDIRECT_JUMPS for ins in insns)
+    entry = [{} if indirect or k == 0 or k not in reached else None for k in range(len(starts))]
 
     def run(k, regs):
         return [track(ins, regs) for ins in insns[starts[k] : ends[k]]]
@@ -393,7 +397,10 @@ elif cmd == "dis":
             for m in c.methods:
                 if rx.search(m.name):
                     if not m.address:
-                        skipped(f"{cls} {m.name}", "no implementation address")
+                        skipped(
+                            f"{cls} {'-' if m.is_instance else '+'}{m.name}",
+                            "no implementation address",
+                        )
                         continue
                     print(f"\n### {'-' if m.is_instance else '+'}[{cls} {m.name}] @{m.address:x}")
                     disasm(m.address)
@@ -411,7 +418,7 @@ if cmd == "callers":
             try:
                 code = mem(m.address, func_end(m.address) - m.address)
             except Exception as e:
-                skipped(f"body of {c.name} {m.name}", e)
+                skipped(f"body of {c.name} {'-' if m.is_instance else '+'}{m.name}", e)
                 continue
             for ins in md.disasm(code, m.address):
                 if ins.mnemonic in ("bl", "b") and ins.operands[0].imm in targets:
@@ -437,7 +444,7 @@ if cmd == "selusers":
             try:
                 code = mem(m.address, func_end(m.address) - m.address)
             except Exception as e:
-                skipped(f"body of {c.name} {m.name}", e)
+                skipped(f"body of {c.name} {'-' if m.is_instance else '+'}{m.name}", e)
                 continue
             for _, a in tracked(code, m.address):
                 d = describe(a) if a is not None else None
