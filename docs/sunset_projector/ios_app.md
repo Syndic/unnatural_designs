@@ -59,6 +59,12 @@ is unaffected.
 - **Scenes.** `LEDTheLightSceneView` is the projector's scene page. It flags 137, 143 and 144 with
   `speed = 1`, which `-[LEDDevice configSystemMode:speed:]` routes through a different command;
   on the device, plain `06` plays all three anyway.
+- **Effect speed.** The projector's page has no speed control, so the app never sends `0f` to it.
+  `SunsetLightsDeviceDetailViewController` and `LEDSunsetLightsDeviceGroupDetailController` build
+  `LEDTheLightSceneView`; the only `0f` sender is the speed slider of `LEDSceneView`, which other
+  models' pages build. That slider runs 0–100 from a starting 50, and `speedTouchUp:` sends
+  100 − value, so higher on the slider sends a lower byte. Nothing between it and the frame
+  builder clamps or scales the value.
 - **Timers.** `-[LEDTimedView creatUI]` labels day buttons with tags 1100 + i for Monday … Sunday
   (i = 0…6), and `senderTouched:` stores `weeks[tag − 1100]`, which is where the Monday-first mask
   came from before the device confirmed it.
