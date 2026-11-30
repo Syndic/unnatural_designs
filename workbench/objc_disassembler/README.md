@@ -5,12 +5,12 @@ macOS app's executable), annotating each instruction with the selectors, strings
 symbols it references. It reads the binary directly, so it needs no Xcode and runs in the
 devcontainer.
 
-No automated tests. Last checked by hand on 2026-11-27 against MeRGBW for iOS 1.2.3. `dis` over
-`LEDCommandAnalysislogic` matched the original analysis output except for 19 annotations, each on
-a load through a register that had since been overwritten. The original output had wrongly
-attributed those loads, and the register tracking now drops them. `classes`, `callers`, `selusers`
-and `scanall` ran with nothing skipped. Every class's class methods were listed, and UTF-16
-`CFString`s (the app's Chinese dialogs) decoded.
+No automated tests. Last checked by hand on 2026-11-29 against MeRGBW for iOS 1.2.3. `selusers .`
+ran over every method without crashing, skipping only the 776 `CFString`s whose characters are in
+`__bss`. `callers` and `scanall` for `configSystemModeSpeed:` found `LEDSceneView
+-speedTouchUp:`'s tail call as well as the two ordinary sends. `dis` over
+`LEDCommandAnalysislogic` was unchanged by the move to tracking over basic blocks. `classes` ran
+with nothing skipped, and UTF-16 `CFString`s (the app's Chinese dialogs) decoded.
 
 ## Running
 
@@ -43,9 +43,16 @@ Recent Xcode output differs from what older Mach-O tools expect:
   own method list; they appear as classes named `CAT:<category>`.
 - **Register tracking.** Annotations come from following `adrp`/`add`/`ldr` arithmetic. A register
   is forgotten whenever anything else writes it (including its `w` half), and calls forget the
-  caller-saved registers, so a load is labelled only with an address it really computed.
+  caller-saved registers, so a load is labelled only with an address it really computed. Tracking
+  runs over a method's basic blocks: a register is known where a block starts only if every branch
+  and fall-through into it agrees, so a value set before a `b` is not carried into code that only a
+  jump reaches.
+- **Tail calls.** A method ending in a send branches to the selector stub with `b` rather than
+  `bl`; `callers` and `scanall` count both. `selusers` finds selector-reference loads, so it lists
+  neither kind of send.
 - **`CFString` encodings.** Constant strings are UTF-8 unless their flags (`0x…d0`) mark them
-  UTF-16LE.
+  UTF-16LE. Some SDKs point a `CFString`'s characters into zerofill memory (`__bss`) they fill at
+  run time; those are skipped, since the file holds no text for them.
 
 ## Limits
 
