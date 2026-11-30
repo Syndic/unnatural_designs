@@ -17,9 +17,10 @@ run from anywhere, an agent's shell included (see the [workbench README](../READ
   carry on if the notify subscription fails (every reply would be lost and read as silence) or an
   acknowledgement doesn't come (a late one couldn't be told apart from the next frame's).
 
-No automated tests. Last checked by hand on 2026-11-27: all three built, and `BLEScan` listed the
-devices in range. `BLEGatt` and `BLEPoke` drove the Sunset projector throughout its investigation,
-but their current versions (argument checking, configurable UUIDs) have not yet reached a device.
+No automated tests. Last checked by hand on 2026-11-29: all three built, `BLEScan` found the Sunset
+projector, and `BLEPoke` drove it with the default UUIDs. `BLEGatt` drove the projector throughout
+its investigation, but its current version (argument checking, configurable UUIDs) has not yet
+reached a device.
 
 ## Building
 

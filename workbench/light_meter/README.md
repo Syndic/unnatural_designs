@@ -11,8 +11,8 @@ It verified the Sunset projector's scenes, timers and white-channel tests
 - `windows.py`, `changes.py` and `timeline.py` line those measurements up with events, such as the
   times commands were sent.
 
-No automated tests. Last checked by hand on 2026-11-27: a 2-second capture at 2 fps on a MacBook
-Pro camera (1920×1080), `region.swift` on that capture, and each Python script on its output.
+No automated tests. Last checked by hand on 2026-11-29: 10-minute captures at 2 fps on a MacBook
+Pro camera (1920×1080) and `region.swift` on each. The Python scripts were last run on 2026-11-27.
 
 ## Building
 

@@ -85,7 +85,20 @@ All verified on the projector unless marked otherwise. Values are hex unless wri
   - All zeros clears both timers.
 - **`0c` clock**: 8 bytes, `year(u16 big-endian) month day hour minute second weekday`. Send it
   before setting timers; the timers run on this clock. Weekday numbering: see open questions.
-- **`0f` effect speed**: 1 byte. 100 is fast, 10 is slow, and the default appears to be 100.
+- **`0f` effect speed**: 1 byte; higher is faster, and the default appears to be 100. Every value
+  sent was accepted and kept the scene animating, 0 included. The iOS app never sends it to this
+  projector. Timing Forest (140) by its once-per-cycle dark moment, with a camera:
+
+  | Speed | 0 | 1 | 5 | 10 | 15 |
+  |---|---|---|---|---|---|
+  | Period (s) | 6.27 | 6.26 | 6.06 | 5.87 | 5.65 |
+
+  - Each step shortens the cycle by about 0.04 s, so the setting changes Forest's pace only
+    slightly over this range.
+  - 0 runs at the same pace as 1, so 1 is the slowest distinct setting.
+  - 1 and 5 differ, so the projector doesn't quantise the value to tens, as a sibling product's
+    firmware does (see [`firmware.md`](../../docs/sunset_projector/firmware.md)).
+  - Nothing above 15 was timed, and no other scene was.
 
 ### Silent on this projector
 
