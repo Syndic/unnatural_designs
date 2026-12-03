@@ -55,3 +55,32 @@ _Avoid_: generated file, lockfile
 A comment that tells Renovate which version string a line carries, where the file's own syntax
 can't. A marker no pattern claims is invisible rather than broken, which is the failure mode it is
 prone to.
+
+### Releases
+
+**Artifact**:
+Something this repository publishes for others to consume, versioned independently of every other
+artifact. Its name is the last path segment of its published name, and that name namespaces its
+versions, so two artifacts can each have a 1.1.0.
+_Avoid_: component, package, deliverable
+
+**Release**:
+One published, immutable version of one artifact, built from a commit whose version files name that
+version exactly.
+
+**Source file pattern set**:
+The named set of path patterns matching every checked-in file an artifact is built from, so a change
+under it is a change to that artifact.
+_Avoid_: input pattern set, input set
+
+**Snapshot version**:
+The version an artifact's version file carries in any commit that is not a release. It names the
+release the commit builds on, not the one it will become, and is not expected to be unique.
+
+**Emergency break-fix (EBF)**:
+Patching an already-released minor line of an artifact, for consumers who need a fix now without
+first adopting a newer minor or major. "EBF" is the modifier: the EBF branch, the EBF process.
+_Avoid_: hotfix, emergency bug fix
+
+**EBFix**:
+The change that fixes the problem on an EBF branch, or the release that carries it.
