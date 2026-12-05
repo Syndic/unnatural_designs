@@ -82,8 +82,18 @@ builds on, not the one it will become, and is not expected to be unique.
 **Emergency break-fix (EBF)**:
 Patching a released minor line of a ware other than its newest, for consumers who need a fix now
 without first adopting a newer minor or major. The newest line is fixed through ordinary development
-instead. "EBF" is the modifier: the EBF branch, the EBF process.
+instead. "EBF" is the modifier: the EBF release branch, the EBF process.
 _Avoid_: hotfix, emergency bug fix
 
 **EBFix**:
-The change that fixes the problem on an EBF branch, or an artifact built from its release.
+The change that fixes the problem on an EBF release branch, or an artifact built from its release.
+
+**Release branch**:
+A branch a release is built and published from, cut by the release process and deleted once its
+releases are published. Unqualified, it means one cut from main, which can release several wares at
+once and takes no commits but the release process's own; an EBF release branch is the other kind.
+
+**EBF release branch**:
+A release branch cut from the newest patch of a minor line other than a ware's newest, releasing one
+patch of one ware. Unlike a release branch cut from main it takes pull requests, since the EBFix is
+developed on it.
