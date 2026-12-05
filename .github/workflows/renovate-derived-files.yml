@@ -139,7 +139,7 @@ jobs:
       # A skipped step's outputs are empty, so `steps.ratify.outputs.conflicts == ''`
       # reads as "no conflicts" on Bazel-only PRs — which is what the gates below want.
 
-      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         if: steps.changed.outputs.python == 'true'
 
       - name: Ratify Renovate's proposals via uv
@@ -263,7 +263,7 @@ jobs:
 
       # The CLI version is pinned and Renovate-tracked, so pin the Node it runs on too — same
       # reasoning as the setup-python above, where runner drift broke the scripts outright.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: steps.changed.outputs.devcontainer == 'true' && steps.ratify.outputs.conflicts == ''
         with:
           # renovate: datasource=node-version depName=node
@@ -276,7 +276,7 @@ jobs:
         if: steps.changed.outputs.devcontainer == 'true' && steps.ratify.outputs.conflicts == ''
         env:
           # renovate: datasource=npm depName=@devcontainers/cli
-          DEVCONTAINER_CLI_VERSION: "0.91.0"
+          DEVCONTAINER_CLI_VERSION: "0.92.0"
         run: npm install -g --ignore-scripts "@devcontainers/cli@${DEVCONTAINER_CLI_VERSION}"
 
       - name: Re-resolve the devcontainer feature lock

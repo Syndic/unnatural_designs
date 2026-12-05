@@ -12,7 +12,7 @@ FROM ${BASE_IMAGE}
 # the `uv tool install` layers below can build on it.
 # Pinned by tag and index digest, both moved by Renovate's docker manager; see README's
 # "Image references".
-COPY --from=ghcr.io/astral-sh/uv:0.13.12@sha256:9a080616fc96583cc7014041433121eec66b0e00d255a25b4d9ba81397716fbb /uv /uvx /usr/local/bin/
+COPY --from=ghcr.io/astral-sh/uv:0.13.13@sha256:b22461f453ec935bce4a4c3f81f6a0b108868936a28d19ba268187a561bb27af /uv /uvx /usr/local/bin/
 
 # ruff: format + lint. Installed via `uv tool install` so the binary lives in
 # /usr/local/bin and `ruff` is on PATH for the pre-commit hooks and the VS Code
@@ -26,7 +26,7 @@ ARG RUFF_VERSION=0.17.6
 # binary lands on PATH for CI, pre-commit, and the `astral-sh.ty` editor
 # extension. UV_TOOL_{BIN_DIR,DIR} are shared across all uv tool installs.
 # renovate: datasource=pypi depName=ty
-ARG TY_VERSION=1.0.0
+ARG TY_VERSION=1.2.0
 # pre-commit: the hook runner. Installed via `uv tool install` (not pip) so
 # we have a single Python package manager in the devcontainer; the binary
 # lands at /usr/local/bin/pre-commit, so post-create.sh and any contributor
@@ -127,11 +127,11 @@ RUN ARCH="$(dpkg --print-architecture)" \
 # editor extension is pointed at the binary this installs.
 # Release assets use uname-style arch names, which dpkg's differ from.
 # renovate: datasource=github-releases depName=koalaman/shellcheck
-ARG SHELLCHECK_VERSION=v0.11.0
-# renovate: datasource=github-release-attachments depName=koalaman/shellcheck digestVersion=v0.11.0
-ARG SHELLCHECK_SHA512_AMD64=25df28923d7d89cfdb9fa8aeef762a887f2bd4ebfbcd43ae71068c60e9458d66250b0f8d6fd66b4bc03723e6cdd47983c547e3ab4f3ea2cbc4bc4028842cc7b9
-# renovate: datasource=github-release-attachments depName=koalaman/shellcheck digestVersion=v0.11.0
-ARG SHELLCHECK_SHA512_ARM64=de5e49175861ce567b98ec7ae0dd25f679c169d15b015bbad8f92ca22d07bb17c0fb906f7d80857e8450945f6a185d4de45e5883514e9aeb3cc155306060225e
+ARG SHELLCHECK_VERSION=v0.12.0
+# renovate: datasource=github-release-attachments depName=koalaman/shellcheck digestVersion=v0.12.0
+ARG SHELLCHECK_SHA512_AMD64=2a6177d8b57b43292e8c281a2cff289c3fc2ec9f12ce36bba31679d13f53be380bcefa2f9e588fecc33a67fce0753718beae7434d374dd0a0c2744ec85ddc8fe
+# renovate: datasource=github-release-attachments depName=koalaman/shellcheck digestVersion=v0.12.0
+ARG SHELLCHECK_SHA512_ARM64=be78dc604171a969b651eaa21f53423155816d0ba25e31f03ec4ca67a444d2229cf9195073d7847ae5c15cbc31ef48f7967ea91b025b20f419da3832926e9589
 RUN ARCH="$(dpkg --print-architecture)" \
     && case "${ARCH}" in \
         amd64) SC_ARCH=x86_64 SHA512="${SHELLCHECK_SHA512_AMD64}" ;; \
