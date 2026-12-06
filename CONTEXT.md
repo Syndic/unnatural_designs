@@ -65,7 +65,7 @@ _Avoid_: artifact, component, product, project, publication, package
 
 **Artifact**:
 One output of a build from a ware's sources: a binary, an image, a test report, generated docs.
-_Avoid_: build output, deliverable
+_Avoid_: deliverable
 
 **Release**:
 One published, immutable version of one ware.
