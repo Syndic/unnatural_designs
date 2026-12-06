@@ -89,8 +89,9 @@ _Avoid_: hotfix, emergency bug fix
 The change that fixes the problem on an EBF release branch, or an artifact built from its release.
 
 **Release branch**:
-A branch a release is built and published from, cut by the release process and deleted once its
-releases are published. Unqualified, it means one cut from main, which can release several wares at
+A branch a release is built and published from, cut by the release process. It lives until main has
+taken the release's changelog and next snapshot versions, so while it exists the release is still in
+progress. Unqualified, it means one cut from main, which can release several wares at
 once and takes no commits but the release process's own; an EBF release branch is the other kind.
 
 **EBF release branch**:
