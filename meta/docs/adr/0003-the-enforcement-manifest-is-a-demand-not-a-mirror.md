@@ -75,6 +75,7 @@ equality it is a loud red that one edit closes.
   without write access, so a rule list can match exactly while an actor may bypass it. The
   `Basic Tag Rules` ruleset is unreachable from a branch endpoint at all. Both need the credential
   rejected above, and tag rules gate no merge.
+  _Superseded by [ADR-0007](0007-ruleset-bypasses-are-read-by-a-dedicated-read-only-app.md)._
 - A merge gate now sits behind an API call. This adds no new class of fragility — `Semgrep`,
   `Trivy`, `pip-audit` and `govulncheck` are all required and all fetch at run time — but it does
   mean a GitHub outage blocks merges for a reason unrelated to the tree. Transient failures retry
