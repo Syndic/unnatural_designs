@@ -32,9 +32,17 @@ reach to exactly what the check needs.
 
 ## Consequences
 
-- The check still asks about the effective rules rather than one ruleset by id: it lists every
-  ruleset whose conditions reach each branch pattern or tags, inherited ones included, and fails on
-  any it does not expect. ADR-0003's rejection of reading by id stands.
+- The check still asks about the effective rules rather than one named ruleset: it lists every
+  ruleset whose conditions reach each branch pattern or tags, inherited ones included, then reads
+  each one the listing returned, and fails on any it does not expect. It never names an id, so
+  ADR-0003's rejection of reading by id stands.
+- The `Release` app is the only bypass actor on any ruleset reaching release branches or tags.
+  The tag ruleset's always-bypass for the admin role is removed: nothing has used it, since the
+  repository has no tags, and an admin can still edit a ruleset in an emergency, which this check
+  then reports.
+- Release branches do not require this check. Its answer is about the repository's rulesets
+  rather than the tree, and an EBF tree's manifest predates the rulesets it would be compared
+  against. Main's runs and the Monday cron already ask the question.
 - Supersedes ADR-0003's consequence naming `bypass_actors` and the tag ruleset as blind spots.
 - The check now needs a secret, so it cannot run on a fork PR. Like `Action self-test`, it fails
   there rather than skipping, since a skipped required check reads as a pass.

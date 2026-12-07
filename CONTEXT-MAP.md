@@ -10,7 +10,7 @@ directories rather than per directory — see [`docs/agents/domain.md`](docs/age
 
 Repo-wide vocabulary lives in the root [`CONTEXT.md`](CONTEXT.md). Which glossary a term belongs
 in is decided by its subject, not by where it's implemented: a term about the repository itself —
-its checks, its CI, its checked-in artifacts — belongs at the root even when one context's code is
+its checks, its CI, its checked-in files — belongs at the root even when one context's code is
 what enforces it, and a term about a context's domain belongs in that context's glossary. A word
 defined at the root is defined in no context's glossary. Two contexts may each define the same word
 in their own sense, since each context's vocabulary is its own.
@@ -45,7 +45,7 @@ in their own sense, since each context's vocabulary is its own.
 ## Relationships
 
 - **Repo meta → every other context**: build-time and CI-time only. `meta/` operates on the
-  repository as an artifact — its files, its lockfiles, its container — and shares no domain
+  repository itself — its files, its lockfiles, its container — and shares no domain
   language with what the code inside those contexts is about. A change in one is not expected to
   move the vocabulary of the other.
 

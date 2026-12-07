@@ -3,7 +3,10 @@
 Every ware is released by jobs this repository owns, with their decisions made by tested pure
 functions under `meta/scripts/` and the workflows holding only the API calls. A normal release has
 two jobs, **Publish** and **Abandon**; an EBF has three, **Prepare EBF Release Branch**, **Publish
-EBF Release** and **Abandon EBF Release Branch**. All of them act as the `Release` GitHub App.
+EBF Release** and **Abandon EBF Release Branch**. All of them make their git and GitHub API writes
+as the `Release` GitHub App, whose pushes start workflows where `GITHUB_TOKEN`'s would not. They
+push images with the job's own `GITHUB_TOKEN` under `packages: write`, as the base image is pushed
+today.
 
 The model those jobs implement:
 
@@ -11,14 +14,19 @@ The model those jobs implement:
   main's head, commits the exact versions and changelogs of the wares being released, and
   publishes from that commit once its checks pass. The versions are baked into what it builds.
 - **Main carries snapshot versions.** Between releases a ware's version file reads
-  `X.Y.Z+snapshot`, naming the release main builds on. After publishing, the Release app opens a
-  PR that sets each released ware's next snapshot and records its changelog, and enables
-  auto-merge on it.
+  `X.Y.Z+snapshot`, naming the newest release main has taken, or `0.0.0` before the first. After
+  publishing, the Release app opens a PR that sets each released ware's next snapshot and records
+  its changelog, and enables auto-merge on it.
 - **The release branch lives until that PR merges**, so its existence is the one signal that a
-  ware's release is in progress, and Publish refuses a ware that already has one.
+  ware's release is in progress, and Publish refuses a ware on any existing release branch cut
+  from main. An EBF release branch does not block it.
 - **The minimum bump comes from conventional PR titles.** A ware's minimum is the highest level
   among PRs merged since its last release that touched its source file pattern set. Publish takes
-  a level per ware and refuses one below that minimum.
+  a level per ware and refuses one below that minimum. A ware with no release yet counts from the
+  commit that registered it.
+- **Before `1.0.0`, every level shifts down one.** While a ware's major is 0, a breaking change
+  is a minor and anything else a patch, as Cargo's and npm's caret ranges read a `0.y` line.
+  `1.0.0` is reached only by choosing `major`, so leaving `0.y` is always a decision.
 
 ## Considered options
 
@@ -61,3 +69,12 @@ it.
   rulesets would have enforced before each operation that uses the bypass.
 - Commits authored by the Release app are skipped when computing a ware's minimum bump, its
   unreleased changes and its changelog, since they record a release rather than change a ware.
+- A version tag never moves. A re-run reuses a git tag, package tag or GitHub release only where
+  it already names the same commit or digest, and fails where it names another.
+- A release branch is checked the way main is. Every workflow carrying a required check also runs
+  on `push` to `release/**` and `ebf/**`, and the release-branch ruleset requires what main's
+  does. A check that cannot hold on a release tree is replaced by an equivalent where one exists:
+  main requires every version to be a snapshot, a release branch that its released versions are
+  exact and the rest snapshots. ADR-0007 records the one check dropped outright. Checks that read
+  only a PR's metadata never report on a release branch's own pushes, so Publish waits on the
+  others.

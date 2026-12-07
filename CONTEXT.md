@@ -47,8 +47,8 @@ _Avoid_: aggregator, rollup, gate job
 **Derived file**:
 A checked-in file that is reproducible from other checked-in sources, so it is regenerated rather
 than hand-edited and its staleness is a defect a check can find. Distinct from a dependency, whose
-value comes from outside the repo and is bumped rather than derived — the same artifact can be one
-in this repo and the other in a consumer.
+value comes from outside the repo and is bumped rather than derived — the same file can be one in
+this repo and the other in a consumer.
 _Avoid_: generated file, lockfile
 
 **Marker comment**:
@@ -76,8 +76,9 @@ under it is a change to that ware.
 _Avoid_: input pattern set, input set
 
 **Snapshot version**:
-The version a ware carries at any commit that is not a release. It names the release the commit
-builds on, not the one it will become, and is not expected to be unique.
+The version a ware carries at any commit that is not a release. It names the newest release main
+has taken, or `0.0.0` before the first, not the one the commit will become, and is not expected
+to be unique.
 
 **Emergency break-fix (EBF)**:
 Patching a released minor line of a ware other than its newest, for consumers who need a fix now
@@ -90,9 +91,10 @@ The change that fixes the problem on an EBF release branch, or an artifact built
 
 **Release branch**:
 A branch a release is built and published from, cut by the release process. It lives until main has
-taken the release's changelog and next snapshot versions, so while it exists the release is still in
-progress. Unqualified, it means one cut from main, which can release several wares at
-once and takes no commits but the release process's own; an EBF release branch is the other kind.
+taken the release's changelog, and for one cut from main its next snapshot versions, so while it
+exists the release is still in progress. Unqualified, it means one cut from main, which can release
+several wares at once and takes no commits but the release process's own; an EBF release branch is
+the other kind.
 
 **EBF release branch**:
 A release branch cut from the newest patch of a minor line other than a ware's newest, releasing one

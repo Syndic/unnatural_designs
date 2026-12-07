@@ -56,5 +56,4 @@ release branch runs the same checks on the tree it publishes.
   `.devcontainer/Dockerfile`'s pin.
 - This repository's own devcontainer tracks main rather than releases, through the tree-derived
   pin written as a bare `@sha256:` digest. `Syndic/.dotfiles` tracks releases by `X.Y.Z`.
-- The previous name, `ghcr.io/syndic/unnatural_designs-devcontainer-base`, takes no new tags after
-  `1.0.0`.
+- The previous name, `ghcr.io/syndic/unnatural_designs-devcontainer-base`, takes no new tags.
