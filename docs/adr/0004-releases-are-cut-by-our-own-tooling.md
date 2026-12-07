@@ -14,7 +14,7 @@ The model those jobs implement:
   main's head, commits the exact versions and changelogs of the wares being released, and
   publishes from that commit once its checks pass. The versions are baked into what it builds.
 - **Main carries snapshot versions.** Between releases a ware's version file reads
-  `X.Y.Z+snapshot`, naming the newest release main has taken, or `0.0.0` before the first. After
+  `X.Y.Z+snapshot`, naming the highest release main has taken, or `0.0.0` before the first. After
   publishing, the Release app opens a PR that sets each released ware's next snapshot and records
   its changelog, and enables auto-merge on it.
 - **The release branch lives until that PR merges**, so its existence is the one signal that a
