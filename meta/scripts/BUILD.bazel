@@ -23,6 +23,7 @@ py_test(
     main = "test_callers.py",
     deps = [
         "//meta/scripts/common:runfiles_root_lib",
+        "//meta/scripts/common:shell_lib",
         "//meta/scripts/common:workflows_lib",
         requirement("pyyaml"),
     ],

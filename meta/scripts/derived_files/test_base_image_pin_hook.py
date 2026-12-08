@@ -8,6 +8,7 @@ paying for a Bazel invocation. The work itself is `sync_base_image_pin.py`, test
 import unittest
 from unittest import mock
 
+from meta.scripts.derived_files import base_image_pin_hook
 from meta.scripts.derived_files.base_image_pin_hook import main, matching
 
 
@@ -35,8 +36,8 @@ class TestMain(unittest.TestCase):
 
     def test_an_unrelated_commit_runs_no_bazel_and_succeeds(self):
         with (
-            mock.patch("meta.scripts.derived_files.base_image_pin_hook.subprocess.run") as run,
-            mock.patch("meta.scripts.derived_files.base_image_pin_hook.sync_pin") as sync,
+            mock.patch.object(base_image_pin_hook.subprocess, "run") as run,
+            mock.patch.object(base_image_pin_hook, "sync_pin") as sync,
         ):
             rc = main(["README.md"])
         self.assertEqual(rc, 0)
@@ -45,10 +46,8 @@ class TestMain(unittest.TestCase):
 
     def test_a_base_input_builds_then_syncs(self):
         with (
-            mock.patch("meta.scripts.derived_files.base_image_pin_hook.subprocess.run") as run,
-            mock.patch(
-                "meta.scripts.derived_files.base_image_pin_hook.sync_pin", return_value=0
-            ) as sync,
+            mock.patch.object(base_image_pin_hook.subprocess, "run") as run,
+            mock.patch.object(base_image_pin_hook, "sync_pin", return_value=0) as sync,
         ):
             rc = main(["MODULE.bazel"])
         self.assertEqual(rc, 0)
@@ -59,17 +58,15 @@ class TestMain(unittest.TestCase):
     def test_the_sync_s_exit_code_is_the_hook_s(self):
         # A failed sync has to block the commit; swallowing it would let a stale pin through.
         with (
-            mock.patch("meta.scripts.derived_files.base_image_pin_hook.subprocess.run"),
-            mock.patch("meta.scripts.derived_files.base_image_pin_hook.sync_pin", return_value=2),
+            mock.patch.object(base_image_pin_hook.subprocess, "run"),
+            mock.patch.object(base_image_pin_hook, "sync_pin", return_value=2),
         ):
             self.assertEqual(main(["MODULE.bazel"]), 2)
 
     def test_one_matching_path_among_many_is_enough(self):
         with (
-            mock.patch("meta.scripts.derived_files.base_image_pin_hook.subprocess.run"),
-            mock.patch(
-                "meta.scripts.derived_files.base_image_pin_hook.sync_pin", return_value=0
-            ) as sync,
+            mock.patch.object(base_image_pin_hook.subprocess, "run"),
+            mock.patch.object(base_image_pin_hook, "sync_pin", return_value=0) as sync,
         ):
             rc = main(["README.md", ".bazelversion", "docs/x.md"])
         self.assertEqual(rc, 0)

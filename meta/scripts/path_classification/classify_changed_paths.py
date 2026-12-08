@@ -30,10 +30,10 @@ from __future__ import annotations
 import argparse
 import os
 import re
-import shlex
 import subprocess
 import sys
 
+from meta.scripts.common import shell
 from meta.scripts.path_classification.path_classification_pattern_sets import SETS
 
 # git's null object: an all-zero object id, delivered as `github.event.before` on the push
@@ -74,24 +74,17 @@ def select(names: list[str]) -> dict[str, tuple[str, ...]]:
 def invocations(script: str) -> list[list[str]]:
     """The argument list of every command in a shell script that runs this module.
 
-    Tokenised as the shell would, by `shlex`: quotes are removed and `#` comments dropped.
-    Continuations are joined first, a newline ends a command, and so does a shell operator — so an
-    `--emit` belonging to some other command is not read as this one's. Only lines naming the module
-    are tokenised, which keeps an unbalanced quote elsewhere in the script from mattering.
+    Read by `shell.tokenised_lines`. A newline ends a command, and so does a shell operator — so an
+    `--emit` belonging to some other command is not read as this one's.
     """
     found = []
-    for line in script.replace("\\\n", " ").splitlines():
-        if MODULE not in line:
-            continue
-        lexer = shlex.shlex(line, posix=True, punctuation_chars=True)
-        lexer.whitespace_split = True
-        words = list(lexer)
+    for _, words in shell.tokenised_lines(script, lambda line: MODULE in line):
         for start, word in enumerate(words):
             if word != MODULE:
                 continue
             argv = []
             for arg in words[start + 1 :]:
-                if set(arg) <= set(lexer.punctuation_chars):
+                if shell.is_operator(arg):
                     # `2>&1` splits as `2`, `>&`, `1`: the digit is the redirect's, not an argument.
                     if arg[0] in "<>" and argv and argv[-1].isdigit():
                         argv.pop()

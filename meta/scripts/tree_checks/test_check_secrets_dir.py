@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
+from meta.scripts.tree_checks import check_secrets_dir
 from meta.scripts.tree_checks.check_secrets_dir import main, run, tracked_files
 
 
@@ -69,9 +70,8 @@ class TestTrackedTreeMode(unittest.TestCase):
     """No arguments -- the CI path, which enumerates the tree rather than trusting a caller."""
 
     def tree_status(self, tracked: list[str]) -> int:
-        with patch(
-            "meta.scripts.tree_checks.check_secrets_dir.tracked_files",
-            return_value=[Path(p) for p in tracked],
+        with patch.object(
+            check_secrets_dir, "tracked_files", return_value=[Path(p) for p in tracked]
         ):
             return status([])
 
@@ -94,17 +94,12 @@ class TestTrackedFiles(unittest.TestCase):
     """The git invocation itself. Pinned because *tracked* is the load-bearing word."""
 
     def setUp(self):
-        root = patch(
-            "meta.scripts.tree_checks.check_secrets_dir.workspace_root", return_value=Path("/repo")
-        )
+        root = patch.object(check_secrets_dir, "workspace_root", return_value=Path("/repo"))
         root.start()
         self.addCleanup(root.stop)
 
     def _ls_files(self, stdout: str):
-        return patch(
-            "meta.scripts.tree_checks.check_secrets_dir.subprocess.run",
-            return_value=Mock(stdout=stdout),
-        )
+        return patch.object(check_secrets_dir.subprocess, "run", return_value=Mock(stdout=stdout))
 
     def test_lists_tracked_paths_under_secrets(self):
         with self._ls_files("secrets/secrets.md\nsecrets/leak.txt\n") as sp:

@@ -1,10 +1,7 @@
 """Reads GitHub Actions YAML structurally: module matrices, step inputs, the mappings that hold
 steps, and the `needs:`/`if:` of a job already loaded as a mapping.
 
-Split out of `workspace.py` so the YAML dependency lands on the scripts that need it:
-`check_modules.py` reads matrices and `check_python_version.py` reads step inputs, while
-`check_go_work.py`, `check_adr_numbers.py`, `check_secrets_dir.py` and `check_no_cgo.py` do
-not, and each of those is its own CI job.
+Split out of `workspace.py` so the YAML dependency lands only on the modules that read workflows.
 
 This is a real parse, not a scan. The line-oriented predecessor recognised a matrix only when
 its key stood alone on a line, which meant flow style (`go_module: [a]`, `- { go_module: a }`)

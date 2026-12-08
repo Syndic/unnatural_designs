@@ -37,14 +37,20 @@ py_library(
     name = "classify_changed_paths_lib",
     srcs = ["classify_changed_paths.py"],
     visibility = ["//meta/scripts:__subpackages__"],
-    deps = [":path_classification_pattern_sets_lib"],
+    deps = [
+        ":path_classification_pattern_sets_lib",
+        "//meta/scripts/common:shell_lib",
+    ],
 )
 
 py_binary(
     name = "classify_changed_paths",
     srcs = ["classify_changed_paths.py"],
     main = "classify_changed_paths.py",
-    deps = [":path_classification_pattern_sets_lib"],
+    deps = [
+        ":path_classification_pattern_sets_lib",
+        "//meta/scripts/common:shell_lib",
+    ],
 )
 
 py_test(

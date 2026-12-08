@@ -29,6 +29,9 @@ use the committed lock as-is everywhere but `renovate-derived-files.yml`'s ratif
 re-locking. Every other module runs on a bare `python3`, so the job that runs it needs no dependency
 install.
 
+**A test with "no script half"** is a guard on its own: most guards here are a module plus the
+test covering it, and one with no module beside it holds the tree to its rule from the test itself.
+
 **Failure format** across the guards is `path:line: message`, so VS Code task matchers can turn
 each finding into a Problems-panel entry with a squiggle at the offending line.
 

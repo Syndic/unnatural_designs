@@ -33,7 +33,7 @@ dependencies = [
     # YAML parsing for meta/scripts/common/workflows.py, which reads CI matrices and step inputs
     # out of .github/workflows/ and .github/actions/. Regex over YAML both missed flow style and
     # fired on ordinary keys outside the construct it meant, so the checks parse instead of
-    # matching. Consumed by check_modules.py (matrices) and check_python_version.py (steps).
+    # matching.
     "pyyaml>=6.0",
     # TODO: delete this dep along with the meta/scripts/smoke_py smoke target once the
     # pip.parse chain has been verified end-to-end.

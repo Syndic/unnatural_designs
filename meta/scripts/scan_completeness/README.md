@@ -11,10 +11,10 @@ measured; see its docstring.
 `test_codeql_toolchain.py` has no script half. It asserts that `security.yml`'s CodeQL job
 installs the toolchain `go.work` names before extraction starts — the `actions/setup-go` step ahead
 of `codeql-action/init`, plus the matrix entries that decide which languages need one at all, and
-the extraction report's position after `analyze`. Same reason it rides `bazel test //...`: the
+the extraction report's position after `analyze`. It rides `bazel test //...` because the
 couplings are between checked-in files, and nothing fails while they drift — not until `go.work`
 outruns the runner image's Go. The `codeql-all` fan-in is
-[`enforcement/test_ci_enforcement_manifest.py`](../enforcement/README.md)'s.
+[`enforcement/test_ci_enforcement_manifest.py`](../enforcement/test_ci_enforcement_manifest.py)'s.
 
 `test_semgrep_budget.py` has no script half either. It holds `security.yml`'s Semgrep job to the
 per-rule `--timeout` it was measured to need, and holds `MODULE.bazel.lock` to a size that budget

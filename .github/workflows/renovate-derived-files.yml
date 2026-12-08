@@ -109,8 +109,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # The meta/scripts this job runs via bare `python3` (classify_changed_paths.py, and
-      # go_derived_files.py, which imports workspace.py) are written for the repo's pinned
+      # The meta/scripts modules this job runs via bare `python3` are written for the repo's pinned
       # language level — ruff enforces it via `requires-python`, including 3.14-only syntax like
       # PEP 758's parenthesis-less `except`. The runner's stock python3 lags it and SyntaxErrors,
       # so read //:.python-version the same way ci.yml / security.yml do. (The ratify step runs

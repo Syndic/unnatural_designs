@@ -14,7 +14,7 @@ docstring.
 verify step. Its exit status is the contract all three branch on: 0 served, 3 not served for any
 reason, anything else an error none may read as an answer. `test_base_image_served.py` covers it.
 
-`test_devcontainer_base_choice.py` runs those two steps and the advisory `Base image pin published`
-check, using the real helper against a stub `docker`, and holds the base matrix, the consumer's
-`:load` and its `BASE_IMAGE` to the probe's answer: the tree's own base whenever the pin is not the
-published image.
+`test_devcontainer_base_choice.py` runs the pin probe, `publish`'s verify step and the advisory
+`Base image pin published` check, using the real helper against a stub `docker`, and holds the
+base matrix, the consumer's `:load` and its `BASE_IMAGE` to the probe's answer: the tree's own base
+whenever the pin is not the published image.

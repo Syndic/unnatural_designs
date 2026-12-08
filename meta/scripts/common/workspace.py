@@ -1,7 +1,6 @@
 """Shared helpers for the meta/scripts/ check_*.py guards.
 
-Private to meta/scripts/ — not part of any public API. The leading underscore signals that
-external callers should not depend on these helpers.
+Private to meta/scripts/ by its library's visibility — not part of any public API.
 """
 
 import subprocess

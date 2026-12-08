@@ -379,7 +379,7 @@ class TestCheckUvLockFresh(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "requirements_lock.txt").write_text("# stub\n")
-            with mock.patch("meta.scripts.tree_checks.check_modules._uv_export", return_value=None):
+            with mock.patch.object(check_modules, "_uv_export", return_value=None):
                 self.assertEqual(check_uv_lock_fresh(root), 0)
 
     def test_missing_requirements_lock_reported(self):
@@ -390,18 +390,14 @@ class TestCheckUvLockFresh(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "requirements_lock.txt").write_text("foo==1.0\n")
-            with mock.patch(
-                "meta.scripts.tree_checks.check_modules._uv_export", return_value="foo==1.0\n"
-            ):
+            with mock.patch.object(check_modules, "_uv_export", return_value="foo==1.0\n"):
                 self.assertEqual(check_uv_lock_fresh(root), 0)
 
     def test_export_diff_reported(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "requirements_lock.txt").write_text("foo==1.0\n")
-            with mock.patch(
-                "meta.scripts.tree_checks.check_modules._uv_export", return_value="foo==2.0\n"
-            ):
+            with mock.patch.object(check_modules, "_uv_export", return_value="foo==2.0\n"):
                 self.assertEqual(check_uv_lock_fresh(root), 1)
 
     def test_uv_export_failure_reported(self):
@@ -412,7 +408,7 @@ class TestCheckUvLockFresh(unittest.TestCase):
             err = subprocess.CalledProcessError(
                 returncode=1, cmd=["uv", "export"], stderr="resolution failed"
             )
-            with mock.patch("meta.scripts.tree_checks.check_modules._uv_export", side_effect=err):
+            with mock.patch.object(check_modules, "_uv_export", side_effect=err):
                 with mock.patch("sys.stdout", new_callable=io.StringIO) as stdout:
                     rc = check_uv_lock_fresh(root)
                 self.assertEqual(rc, 1)

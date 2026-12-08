@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 import yaml
+from meta.scripts.common import shell
 from meta.scripts.common.runfiles_root import RUNFILES_ROOT
 from meta.scripts.common.workflows import action_yaml_files
 
@@ -63,11 +64,7 @@ def _unparsed(where: str, text: str) -> str:
     return f"{where}: mentions meta/scripts in a shape this test does not parse: {text!r}"
 
 
-def _is_operator(word: str, punctuation: str) -> bool:
-    return set(word) <= set(punctuation)
-
-
-def _runs_module(words: list[str], i: int, interpreters: frozenset[str], punctuation: str) -> bool:
+def _runs_module(words: list[str], i: int, interpreters: frozenset[str]) -> bool:
     """Whether `words[i]` is the module of `<interpreter> -m <module>` at the start of a command,
     optionally behind `uv run [--frozen]`."""
     if i < 2 or words[i - 1] != "-m" or words[i - 2] not in interpreters:
@@ -77,25 +74,20 @@ def _runs_module(words: list[str], i: int, interpreters: frozenset[str], punctua
         if prefix and head[-len(prefix) :] != prefix:
             continue
         before = head[: len(head) - len(prefix)]
-        if not before or _is_operator(before[-1], punctuation):
+        if not before or shell.is_operator(before[-1]):
             return True
     return False
 
 
 def shell_callers(script: str, where: str) -> Found:
-    """The modules a `run:` script runs. Tokenised as `classify_changed_paths.invocations` does,
-    so a shell operator ends a command and a `#` comment is dropped."""
+    """The modules a `run:` script runs, read by `shell.tokenised_lines`, so a shell operator ends a
+    command and a `#` comment is dropped."""
     found = _NONE
-    for line in script.replace("\\\n", " ").splitlines():
-        if not _MENTION_RE.search(line):
-            continue
-        lexer = shlex.shlex(line, posix=True, punctuation_chars=True)
-        lexer.whitespace_split = True
-        words = list(lexer)
+    for line, words in shell.tokenised_lines(script, _MENTION_RE.search):
         for i, word in enumerate(words):
             if not _MENTION_RE.search(word):
                 continue
-            if _runs_module(words, i, _RUN_INTERPRETERS, lexer.punctuation_chars):
+            if _runs_module(words, i, _RUN_INTERPRETERS):
                 found += Found([(where, word)], [])
             else:
                 found += Found([], [_unparsed(where, line.strip())])
@@ -230,6 +222,10 @@ class ShellCallersTest(unittest.TestCase):
     def test_a_comment_is_not_a_caller(self):
         self.assertEqual(shell_callers("# see meta/scripts/a/b.py\necho hi", "w"), _NONE)
 
+    def test_a_hash_inside_a_word_does_not_hide_a_later_caller(self):
+        found = shell_callers("echo a#b && python3 -m meta.scripts.a.b", "w")
+        self.assertEqual(found, Found([("w", "meta.scripts.a.b")], []))
+
 
 class EntryCallersTest(unittest.TestCase):
     def test_either_interpreter_name(self):
@@ -290,7 +286,8 @@ class UnresolvedTest(unittest.TestCase):
 class ThisRepoTest(unittest.TestCase):
     """Each source on its own, so one whose parsing broke cannot hide behind another's callers."""
 
-    def _sources(self) -> dict[str, Found]:
+    @classmethod
+    def setUpClass(cls):
         workflows = _NONE
         actions = _NONE
         for path in action_yaml_files(RUNFILES_ROOT):
@@ -302,7 +299,7 @@ class ThisRepoTest(unittest.TestCase):
                 workflows += found
         precommit = RUNFILES_ROOT / ".pre-commit-config.yaml"
         tasks = RUNFILES_ROOT / ".vscode/tasks.json"
-        return {
+        cls.sources = {
             "workflows": workflows,
             "composite actions": actions,
             "pre-commit": precommit_callers(precommit.read_text(encoding="utf-8"), precommit.name),
@@ -310,12 +307,12 @@ class ThisRepoTest(unittest.TestCase):
         }
 
     def test_every_caller_is_in_a_recognised_shape(self):
-        for source, found in self._sources().items():
+        for source, found in self.sources.items():
             with self.subTest(source=source):
                 self.assertEqual(found.problems, [])
 
     def test_every_caller_names_a_module_that_runs(self):
-        for source, found in self._sources().items():
+        for source, found in self.sources.items():
             for where, module in found.callers:
                 with self.subTest(source=source, where=where):
                     self.assertIsNone(unresolved(module, RUNFILES_ROOT))
@@ -323,7 +320,7 @@ class ThisRepoTest(unittest.TestCase):
     def test_each_source_yields_a_caller(self):
         # Composite actions are exempt: none calls a script today. Their mentions are still held
         # to a recognised shape above.
-        for source, found in self._sources().items():
+        for source, found in self.sources.items():
             if source == "composite actions":
                 continue
             with self.subTest(source=source):

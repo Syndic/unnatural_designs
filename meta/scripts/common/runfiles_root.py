@@ -18,4 +18,4 @@ are what fail if this ever resolves.
 from pathlib import Path
 from typing import Final
 
-RUNFILES_ROOT: Final = Path(__file__).parent.parent.parent.parent
+RUNFILES_ROOT: Final = Path(__file__).parents[3]
