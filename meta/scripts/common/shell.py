@@ -6,10 +6,9 @@ Stdlib-only, so a module run on a bare `python3` can import it.
 import shlex
 from collections.abc import Callable, Iterator
 
-# The characters `shlex` splits into operator tokens under `punctuation_chars=True`.
+# The characters `shlex` splits into operator tokens under `punctuation_chars=True`: the shell's
+# metacharacters, which end a word as whitespace does.
 OPERATOR_CHARS = frozenset(shlex.shlex(punctuation_chars=True).punctuation_chars)
-# Characters after which the shell starts a new word, besides whitespace.
-_WORD_ENDS = frozenset(";&|()<>")
 
 
 def tokenised_lines(script: str, keep: Callable[[str], object]) -> Iterator[tuple[str, list[str]]]:
@@ -45,7 +44,7 @@ def _uncommented(line: str) -> str:
             quote = "" if char == quote else quote
         elif char in "'\"":
             quote = char
-        elif char == "#" and (i == 0 or line[i - 1].isspace() or line[i - 1] in _WORD_ENDS):
+        elif char == "#" and (i == 0 or line[i - 1].isspace() or line[i - 1] in OPERATOR_CHARS):
             return line[:i]
     return line
 
