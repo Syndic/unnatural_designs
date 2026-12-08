@@ -47,11 +47,56 @@ _Avoid_: aggregator, rollup, gate job
 **Derived file**:
 A checked-in file that is reproducible from other checked-in sources, so it is regenerated rather
 than hand-edited and its staleness is a defect a check can find. Distinct from a dependency, whose
-value comes from outside the repo and is bumped rather than derived — the same artifact can be one
-in this repo and the other in a consumer.
+value comes from outside the repo and is bumped rather than derived — the same file can be one in
+this repo and the other in a consumer.
 _Avoid_: generated file, lockfile
 
 **Marker comment**:
 A comment that tells Renovate which version string a line carries, where the file's own syntax
 can't. A marker no pattern claims is invisible rather than broken, which is the failure mode it is
 prone to.
+
+### Releases
+
+**Ware**:
+Something this repository publishes on its own version line, independent of every other ware. Each
+release of a ware produces artifacts.
+_Avoid_: artifact, component, product, project, publication, package
+
+**Artifact**:
+One output of a build from a ware's sources: a binary, an image, a test report, generated docs.
+_Avoid_: deliverable
+
+**Release**:
+One published, immutable version of one ware.
+
+**Source file pattern set**:
+The named set of path patterns matching every checked-in file a ware is built from, so a change
+under it is a change to that ware.
+_Avoid_: input pattern set, input set
+
+**Snapshot version**:
+The version a ware carries on main and on any branch cut from it other than a release branch. It
+names the highest release main has taken, or `0.0.0` before the first, not the one the commit will
+become, and is not expected to be unique.
+
+**Emergency break-fix (EBF)**:
+Patching a released minor line of a ware other than its newest, for consumers who need a fix now
+without first adopting a newer minor or major. The newest line is fixed through ordinary development
+instead. "EBF" is the modifier: the EBF release branch, the EBF process.
+_Avoid_: hotfix, emergency bug fix
+
+**EBFix**:
+The change that fixes the problem on an EBF release branch, or an artifact built from its release.
+
+**Release branch**:
+A branch a release is built and published from, cut by the release process. It lives until main has
+taken the release's changelog, and for one cut from main its next snapshot versions, so while it
+exists the release is still in progress. Unqualified, it means one cut from main, which can release
+several wares at once and takes no commits but the release process's own; an EBF release branch is
+the other kind.
+
+**EBF release branch**:
+A release branch cut from the newest patch of a minor line other than a ware's newest, releasing one
+patch of one ware. Unlike a release branch cut from main it takes pull requests, since the EBFix is
+developed on it.

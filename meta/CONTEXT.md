@@ -37,6 +37,16 @@ phase. Being one command rather than a library is what lets a new step reach eve
 next base image bump, with no edit on their side.
 
 **Contract**:
-The interface between a consumer's host stub and the base image: the file names, symlink names and
-values the stub must present, plus the destinations the plumbing writes to. Conforming to it is
-what adoption means.
+Everything the plumbing requires of a consumer and promises to it: how the dispatcher is invoked and
+configured, where the plumbing is installed, the file names, symlink names and values the host stub
+must present, and the destinations the plumbing writes to. It covers only what the plumbing itself
+imposes, not what the upstream base brings. Conforming to it is what adoption means.
+
+**Upstream base**:
+The image the base image is assembled over, and through it the Debian release. It is the base
+image's only dependency, and what it brings is not part of the contract.
+_Avoid_: parent image, base of the base
+
+**Breaking change**:
+A change to the contract after which any possible conforming consumer must edit something to keep
+working, whether or not an existing consumer is affected.

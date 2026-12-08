@@ -38,5 +38,7 @@ container looks for.
   divergence the shared image exists to remove.
 - The contract is versioned by the image digest like everything else, so widening it is a base
   image change that reaches consumers on their next bump.
+  _Superseded by
+  [ADR-0006](0006-the-base-image-is-versioned-by-its-contract-and-its-upstream-base.md)._
 - What the image cannot carry stays outside the contract and unsolved: the host stub itself, the
   two bind mounts, and `containerEnv`. Tracked in #248.
