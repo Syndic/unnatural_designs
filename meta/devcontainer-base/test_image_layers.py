@@ -17,7 +17,7 @@ import tarfile
 import unittest
 from pathlib import Path
 
-from meta.scripts.runfiles_root import RUNFILES_ROOT
+from meta.scripts.common.runfiles_root import RUNFILES_ROOT
 
 _HERE = RUNFILES_ROOT / "meta" / "devcontainer-base"
 _DISPATCHER_TAR = _HERE / "dispatcher_layer.tar"

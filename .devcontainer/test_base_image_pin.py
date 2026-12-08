@@ -16,8 +16,8 @@ the difference only shows up as plumbing that mysteriously predates your change.
 import sys
 import unittest
 
-from meta.scripts.runfiles_root import RUNFILES_ROOT
-from meta.scripts.sync_base_image_pin import index_digest, pinned_digest
+from meta.scripts.common.runfiles_root import RUNFILES_ROOT
+from meta.scripts.derived_files.sync_base_image_pin import index_digest, pinned_digest
 
 _HERE = RUNFILES_ROOT / ".devcontainer"
 _DOCKERFILE = _HERE / "Dockerfile"
@@ -33,7 +33,7 @@ class TestBaseImagePinIsFresh(unittest.TestCase):
             built,
             "The devcontainer's base-image pin is stale. Run:\n"
             "  bazel build //meta/devcontainer-base:image && "
-            "python3 meta/scripts/sync_base_image_pin.py\n"
+            "python3 -m meta.scripts.derived_files.sync_base_image_pin\n"
             "and commit .devcontainer/Dockerfile. The digest is reproducible, so this is the "
             "one a merge will publish.",
         )

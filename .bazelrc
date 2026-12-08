@@ -54,7 +54,7 @@ coverage --experimental_fetch_all_coverage_outputs
 #
 # This is a deliberate policy choice for the monorepo — see
 # docs/adr/0001-go-builds-are-pure-python-is-not.md for the implications of changing it.
-# CI enforces the policy via meta/scripts/check_no_cgo.py.
+# CI enforces the policy via meta/scripts/tree_checks/check_no_cgo.py.
 build --@rules_go//go/config:pure
 
 # Make py_binary/py_test launchers hermetic: resolve the interpreter from the

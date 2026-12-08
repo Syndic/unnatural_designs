@@ -6,8 +6,8 @@
 #   2. Hold repo-wide tool config (ruff, ty) — one canonical home, mirrored by
 #      per-project overrides only when needed.
 #   3. Carry deps used by repo-level scripts (`packaging` for
-#      meta/scripts/ratify_renovate_proposals.py, `pyyaml` for meta/scripts/_workflows.py)
-#      and the temporary smoke target.
+#      meta/scripts/renovate/ratify_renovate_proposals.py, `pyyaml` for
+#      meta/scripts/common/workflows.py) and the temporary smoke target.
 #
 # `members = []` is intentional. The existing `tools/` subdirs are Go modules,
 # so a `tools/*` glob would error at lock time; members are added explicitly as
@@ -25,13 +25,13 @@ description = "Workspace root for the unnatural_designs monorepo. Not a publishe
 # shape. See README, "The Python language level".
 requires-python = "==3.15.*"
 dependencies = [
-    # pep440 version comparison for meta/scripts/ratify_renovate_proposals.py.
+    # pep440 version comparison for meta/scripts/renovate/ratify_renovate_proposals.py.
     # The script ratifies Renovate's Python dep-bump proposals via uv; comparing
     # resolved vs. proposed versions reliably needs proper pep440 semantics rather
     # than lexical string compare.
     "packaging>=24.0",
-    # YAML parsing for meta/scripts/_workflows.py, which reads CI matrices and step inputs out
-    # of .github/workflows/ and .github/actions/. Regex over YAML both missed flow style and
+    # YAML parsing for meta/scripts/common/workflows.py, which reads CI matrices and step inputs
+    # out of .github/workflows/ and .github/actions/. Regex over YAML both missed flow style and
     # fired on ordinary keys outside the construct it meant, so the checks parse instead of
     # matching. Consumed by check_modules.py (matrices) and check_python_version.py (steps).
     "pyyaml>=6.0",

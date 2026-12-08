@@ -166,8 +166,9 @@ check.
   check. The two fan-ins are the exception: their `always()` is what lets them refuse a skipped
   matrix, so they run anyway and go red. Metadata jobs carry no `needs:`, so one cannot skip and
   hide another's answer, and call Bazel only for `bazel mod`. Content jobs wait on each other only
-  for a fan-in's own matrix or `coverage-upload`'s artifact. `//meta/scripts:test_ci_metadata_gate`
-  holds all of it, and the classification of every job.
+  for a fan-in's own matrix or `coverage-upload`'s artifact.
+  `//meta/scripts/enforcement:test_ci_metadata_gate` holds all of it, and the classification of
+  every job.
 
   The gate means *this tree cannot be released, so do no real work on it*. Content checks are
   peers: a lint failure does not stop the build, every content failure shows in one push, and
@@ -183,17 +184,17 @@ check.
 - **A matrix job is requirable only through a fan-in**, since its own check name carries the row
   that produced it. The fan-in carries `if: always()` for the reason the section below gives: a
   failed matrix would otherwise skip it, and a skipped required check reads as a pass.
-  `//meta/scripts:test_ci_enforcement_manifest` holds every fan-in on a required path, in every
-  workflow that runs on `pull_request`, to that shape, and fails a matrix job added with no fan-in
-  at all — the state `golangci-lint` was in, which is what blocked requiring it. It is the one home
-  for that shape: a per-workflow test earns a place beside it only for what it cannot see, and says
-  so in its docstring.
-- **`meta/scripts/ci_enforcement_manifest.py` records the list**, and
-  `//meta/scripts:test_ci_enforcement_manifest` fails when it finds a job that is in neither of
-  its two lists — so a job added here is no longer un-enforced by default and silently. Two axes
-  cross in that file and the lists divide on only one: *check vs. automated task* (side effects)
-  is vocabulary, while *blocking vs. not* is what the lists are. A matrix job is in neither list,
-  because a row-carrying check name is one no ruleset can hold; its status is derived from its
+  `//meta/scripts/enforcement:test_ci_enforcement_manifest` holds every fan-in on a required path,
+  in every workflow that runs on `pull_request`, to that shape, and fails a matrix job added with no
+  fan-in at all — the state `golangci-lint` was in, which is what blocked requiring it. It is the
+  one home for that shape: a per-workflow test earns a place beside it only for what it cannot see,
+  and says so in its docstring.
+- **`meta/scripts/enforcement/ci_enforcement_manifest.py` records the list**, and
+  `//meta/scripts/enforcement:test_ci_enforcement_manifest` fails when it finds a job that is in
+  neither of its two lists — so a job added here is no longer un-enforced by default and silently.
+  Two axes cross in that file and the lists divide on only one: *check vs. automated task* (side
+  effects) is vocabulary, while *blocking vs. not* is what the lists are. A matrix job is in neither
+  list, because a row-carrying check name is one no ruleset can hold; its status is derived from its
   fan-in.
 - **The manifest is a demand, and `Repository constraint enforcement manifest consistency check`
   is what holds the repository to it.** Every other guard here is tree-local and assumes the
@@ -220,8 +221,8 @@ PR, and the path filter moves inside the job — where skipping the work still l
 success.
 
 Multiple workflows are shaped by this. They classify changed files with
-`meta/scripts/classify_changed_paths.py` to determine if they should take action rather than
-using a filter GitHub applies before the run:
+`meta/scripts/path_classification/classify_changed_paths.py` to determine if they should take action
+rather than using a filter GitHub applies before the run:
 
 - `devcontainer.yml` — `Build devcontainer and smoke test`, `Base image (all platforms)` and the
   `Detect devcontainer changes` job they hang off, all three named in the ruleset.
@@ -245,11 +246,11 @@ to remember.
 
 `renovate-derived-files.yml` keeps its trigger-level `paths:` deliberately — nothing requires it,
 and it gates on `github.actor == 'renovate[bot]'` besides. That is now machine-checked rather than
-merely true: `//meta/scripts:test_ci_enforcement_manifest` fails a required check whose workflow
-filters `pull_request` on `paths:` or on base branch at all (`branches:` or `branches-ignore:`), or
-narrows `types:` past `opened`/`synchronize`. Any base-branch filter is refused, because one naming
-only `main` leaves a PR stacked on another PR unchecked until it is retargeted; where a check binds
-is the ruleset's question, not the trigger's.
+merely true: `//meta/scripts/enforcement:test_ci_enforcement_manifest` fails a required check whose
+workflow filters `pull_request` on `paths:` or on base branch at all (`branches:` or
+`branches-ignore:`), or narrows `types:` past `opened`/`synchronize`. Any base-branch filter is
+refused, because one naming only `main` leaves a PR stacked on another PR unchecked until it is
+retargeted; where a check binds is the ruleset's question, not the trigger's.
 
 **A job's own gate reaches the same place from the other side**, and is the half worth watching: a
 required job carrying `if: github.event_name == 'push'` reports `skipped` on every PR, and skipped
@@ -262,13 +263,14 @@ belongs behind a step-level condition.
 
 ## Path-classification pattern sets live in one module
 
-`meta/scripts/path_classification_pattern_sets.py` defines every named pattern set the repo
-classifies paths against. They are module-level constants composed by set union, so composition is
-the language's rather than something this repo implements. Consumers of the classifier name a set
-rather than restating a pattern. Two other pre-commit hooks — `uv-lock-fresh` and `bazel-mod-tidy` —
-still carry their own overlapping `files:` regexes, deliberately: neither has a second consumer to
-agree with, so neither earns the cost of self-gating, which is a run on every commit. The rationale
-for each set lives beside it — this section carries only what is invisible from there:
+`meta/scripts/path_classification/path_classification_pattern_sets.py` defines every named pattern
+set the repo classifies paths against. They are module-level constants composed by set union, so
+composition is the language's rather than something this repo implements. Consumers of the
+classifier name a set rather than restating a pattern. Two other pre-commit hooks — `uv-lock-fresh`
+and `bazel-mod-tidy` — still carry their own overlapping `files:` regexes, deliberately: neither has
+a second consumer to agree with, so neither earns the cost of self-gating, which is a run on every
+commit. The rationale for each set lives beside it — this section carries only what is invisible
+from there:
 
 - **`BASE` is the publish gate; the pin is re-derived by whichever of three callers matches the
   source of the change.** `devcontainer.yml` gates publishing a new base image on `BASE`. For the
@@ -289,16 +291,16 @@ for each set lives beside it — this section carries only what is invisible fro
   verified nothing. So an edit to these patterns should be seen as an edit to every check that
   reads them.
 - **pre-commit cannot read the file, so the `base-image-pin` hook carries no `files:` filter.** It
-  runs on every commit and gates internally in `meta/scripts/base_image_pin_hook.py`. It carries
-  `require_serial: true`, which is load-bearing rather than tidiness: pre-commit partitions the
-  filename list at more than four staged files — not just at the arg-length limit — and runs the
-  partitions in a thread pool, so two partitions each holding a base input would reach the pin
-  rewrite concurrently, where a read can catch the other's truncating write mid-flight. Serial
-  makes any split sequential, and both halves of the hook's work are idempotent under repetition,
-  so a repeat costs a process spawn against a warm Bazel cache.
-- **`//meta/scripts:test_classify_changed_paths` deliberately does not test the sets.** It covers
-  the classifier only — `TestSelect` reads `SETS` because resolving a caller's name against them is
-  what `select` does, but asserts nothing about their contents.
+  runs on every commit and gates internally in `meta/scripts/derived_files/base_image_pin_hook.py`.
+  It carries `require_serial: true`, which is load-bearing rather than tidiness: pre-commit
+  partitions the filename list at more than four staged files — not just at the arg-length limit —
+  and runs the partitions in a thread pool, so two partitions each holding a base input would reach
+  the pin rewrite concurrently, where a read can catch the other's truncating write mid-flight.
+  Serial makes any split sequential, and both halves of the hook's work are idempotent under
+  repetition, so a repeat costs a process spawn against a warm Bazel cache.
+- **`//meta/scripts/path_classification:test_classify_changed_paths` deliberately does not test the
+  sets.** It covers the classifier only — `TestSelect` reads `SETS` because resolving a caller's
+  name against them is what `select` does, but asserts nothing about their contents.
   `:test_path_classification_pattern_sets` covers the sets. The suites used to be one, reading
   `--rule` arguments back out of the workflows to hold two copies together — a job that exists only
   while there are two copies. What a workflow's `--emit` names is
@@ -345,23 +347,22 @@ it would start work on the run this group just superseded — which for devconta
 fan-ins are the exception, and `always()` there is load-bearing: it is what lets one see a
 `cancelled` result and refuse it, so a cancelled run still blocks the merge even though the
 `!cancelled()` job beside it reported a passing `skipped`.
-//meta/scripts:test_ci_enforcement_manifest holds the fan-ins to `always()`; it accepts either
-condition on a required job, so //meta/scripts:test_devcontainer_required_checks is what holds
-`build-and-smoke-test` to `!cancelled()`.
+//meta/scripts/enforcement:test_ci_enforcement_manifest holds the fan-ins to `always()`; it accepts
+either condition on a required job, so //meta/scripts/enforcement:test_devcontainer_required_checks
+is what holds `build-and-smoke-test` to `!cancelled()`.
 
 ## CodeQL runs as advanced setup
 
 The `codeql` job in `security.yml` replaced GitHub's **default setup** — the managed
 configuration that runs CodeQL with no workflow file in the repo. Load-bearing facts:
 
-- **Why the switch.** Default setup analyses Go with autobuild under the runner image's own Go
-  and `GOTOOLCHAIN=local`, and offers nowhere to put a step, so nothing could point it at
-  `go.work`. The first bump past the image's version therefore failed extraction outright:
-  Renovate's Go 1.27.0 PR (#233) died on `go.work requires go >= 1.27.0 (running go 1.26.6)`
-  while every other Go job passed, because those resolve the toolchain from `setup-go`'s
-  `go-version-file: go.work`. A workflow can run that step ahead of `codeql-action/init`; the
-  managed configuration cannot. `//meta/scripts:test_codeql_toolchain` keeps the step and its
-  position.
+- **Why the switch.** Default setup analyses Go with autobuild under the runner image's own Go and
+  `GOTOOLCHAIN=local`, and offers nowhere to put a step, so nothing could point it at `go.work`. The
+  first bump past the image's version therefore failed extraction outright: Renovate's Go 1.27.0 PR
+  (#233) died on `go.work requires go >= 1.27.0 (running go 1.26.6)` while every other Go job
+  passed, because those resolve the toolchain from `setup-go`'s `go-version-file: go.work`. A
+  workflow can run that step ahead of `codeql-action/init`; the managed configuration cannot.
+  `//meta/scripts/scan_completeness:test_codeql_toolchain` keeps the step and its position.
 - **The two setups are mutually exclusive, and default setup wins.** Re-enabling it (Settings →
   Advanced Security → CodeQL analysis) does not merge with the workflow, it displaces it: the
   job still runs, and its upload is rejected with "Upload was rejected because CodeQL default
@@ -391,13 +392,14 @@ configuration that runs CodeQL with no workflow file in the repo. Load-bearing f
   like it does. It clears on GitHub's schedule for the same reason the previous bullet gives, and
   `tools:` would pin an *older* extractor rather than a newer one. This repo's own Go code is
   unaffected throughout — every non-test `.go` file extracts.
-- **`meta/scripts/codeql_extraction_report.py` is what makes that legible**, run after `analyze`
-  on every matrix row. The failures were not *unannotated*: the runner turns the extractor's
-  `##[error]` lines into nine `failure`-level check-run annotations. They were unreadable — no
-  title, attached to paths the runner mis-parsed out of the log text (`.github:5`, `.github:237`),
-  and sitting under a check that concludes success, which is what made them read as noise for 55
-  runs. The report adds one titled annotation and a step summary naming what is degraded, read out
-  of the SARIF the CLI wrote rather than the uploaded copy, which has the diagnostics stripped.
+- **`meta/scripts/scan_completeness/codeql_extraction_report.py` is what makes that legible**, run
+  after `analyze` on every matrix row. The failures were not *unannotated*: the runner turns the
+  extractor's `##[error]` lines into nine `failure`-level check-run annotations. They were
+  unreadable — no title, attached to paths the runner mis-parsed out of the log text (`.github:5`,
+  `.github:237`), and sitting under a check that concludes success, which is what made them read as
+  noise for 55 runs. The report adds one titled annotation and a step summary naming what is
+  degraded, read out of the SARIF the CLI wrote rather than the uploaded copy, which has the
+  diagnostics stripped.
 - **The report gates on three things, and all of them fail the job.** *Extraction problems* are
   error- or warning-level diagnostics — the extractor gave up on something. They carry no location
   at all, so nothing can attribute them to a file; worth knowing before trying to gate on "is it
@@ -423,31 +425,31 @@ configuration that runs CodeQL with no workflow file in the repo. Load-bearing f
   clean one, so it is worse than a clean failure — a security control failing open. What makes
   failing affordable is removing the cause rather than tolerating it: `renovate.json` groups Go
   **minor** bumps into their own `go-minor` PR (after the `all-minor-patch` catch-all, since later
-  matching rules win; `//meta/scripts:test_renovate_grouping` holds the order), so a Go release that
-  outruns the extractor is blocked in its own PR instead of degrading main. Go *patch* bumps stay in
-  the batch — the language-version gate the extractor trips on moves on minors — though a patch
-  touching stdlib internals could in principle trip it too, which the same failure now catches.
-  Measured lag from a Go minor's tag to the CodeQL release supporting it: 5.8 days (1.25.0),
-  9.6 days (1.26.0), 6.6 days (1.27.0), plus GitHub's own rollout to runners on top.
+  matching rules win; `//meta/scripts/renovate:test_renovate_grouping` holds the order), so a Go
+  release that outruns the extractor is blocked in its own PR instead of degrading main. Go *patch*
+  bumps stay in the batch — the language-version gate the extractor trips on moves on minors —
+  though a patch touching stdlib internals could in principle trip it too, which the same failure
+  now catches. Measured lag from a Go minor's tag to the CodeQL release supporting it: 5.8 days
+  (1.25.0), 9.6 days (1.26.0), 6.6 days (1.27.0), plus GitHub's own rollout to runners on top.
 - **Two feature overrides are pinned on the job, and they are load-bearing.**
-  `CODEQL_ACTION_OVERLAY_ANALYSIS: "false"` and `CODEQL_ACTION_EXPORT_DIAGNOSTICS: "true"`. Both
-  are CodeQL Action *features*, whose `envVar` takes precedence over GitHub's feature-flag API, so
-  each pins an input the report reads rather than letting a server-side default move it.
-  `//meta/scripts:test_codeql_toolchain` holds both. Overlay is the one with a measured failure
-  behind it: it reuses a database built from another commit and re-extracts only *changed source
-  files*, so a base built while Go 1.27 was pinned carried its seven extraction errors into a PR
-  that had already reverted to 1.26 — failing a commit that was clean, on evidence belonging to a
-  different tree. Re-running the same commit once the cache expired passed. Overlay bought about
-  8–10s per language here, which is not worth a signal that depends on which runs preceded it. The
-  symmetric risk — a stale base *masking* new errors, letting a Go bump pass the gate written to
-  block it — is untested, and does not arise while overlay is off.
+  `CODEQL_ACTION_OVERLAY_ANALYSIS: "false"` and `CODEQL_ACTION_EXPORT_DIAGNOSTICS: "true"`. Both are
+  CodeQL Action *features*, whose `envVar` takes precedence over GitHub's feature-flag API, so each
+  pins an input the report reads rather than letting a server-side default move it.
+  `//meta/scripts/scan_completeness:test_codeql_toolchain` holds both. Overlay is the one with a
+  measured failure behind it: it reuses a database built from another commit and re-extracts only
+  *changed source files*, so a base built while Go 1.27 was pinned carried its seven extraction
+  errors into a PR that had already reverted to 1.26 — failing a commit that was clean, on evidence
+  belonging to a different tree. Re-running the same commit once the cache expired passed. Overlay
+  bought about 8–10s per language here, which is not worth a signal that depends on which runs
+  preceded it. The symmetric risk — a stale base *masking* new errors, letting a Go bump pass the
+  gate written to block it — is untested, and does not arise while overlay is off.
 - **`build-mode: none` is not available for Go** (nor Swift or Kotlin), so Go is the one language
   whose analysis has to build, and so the one that needs a toolchain on PATH.
-- **`CodeQL Analysis (all languages)` is the name for the ruleset to require**, not the
-  per-language jobs — the rule and its reasoning are under "Enforcement lives in the ruleset, not
-  in `needs`". What is local to this job: an added language needs no ruleset edit.
-  `//meta/scripts:test_ci_enforcement_manifest` holds the workflow and README to the one string,
-  and `:test_codeql_toolchain` holds this file's copy.
+- **`CodeQL Analysis (all languages)` is the name for the ruleset to require**, not the per-language
+  jobs — the rule and its reasoning are under "Enforcement lives in the ruleset, not in `needs`".
+  What is local to this job: an added language needs no ruleset edit.
+  `//meta/scripts/enforcement:test_ci_enforcement_manifest` holds the workflow and README to the one
+  string, and `//meta/scripts/scan_completeness:test_codeql_toolchain` holds this file's copy.
 - **What the analysis *found* is gated by a second, separate rule.** Requiring `CodeQL Analysis
   (all languages)` gates on the analysis running and succeeding, not on its results. Those are
   gated by the `code_scanning` ruleset rule, where `CodeQL` sits alongside `Trivy` at
@@ -494,23 +496,23 @@ the `Renovate helper`. Load-bearing facts:
   ran no hook. The workflow therefore triggers on `.bazelversion` and folds it into the same
   `bazel` classification as `MODULE.bazel`: one output, one `bazel mod deps` refresh. bazelisk reads the checked-out
   `.bazelversion`, so the regenerated lock is in the bumped version's format.
-- **Go tidy/sync rides the same commit.** Renovate's `go get` bumps `go.mod`/`go.sum` but never
-  runs `go mod tidy` (opt-in) or `go work sync` (Renovate does it only when vendoring, which this
-  repo doesn't) — so the indirect block and `go.work.sum` are left stale. The workflow runs
-  `go mod tidy` in each `go.work` member, then `go work sync`, and adds the touched go.mod/go.sum
-  plus `go.work.sum` to the single commit. Unlike uv→Bazel, Go is *independent* of the other two
-  (no ordering constraint); it shares the job purely so a grouped Go+Python+Bazel PR settles in one
+- **Go tidy/sync rides the same commit.** Renovate's `go get` bumps `go.mod`/`go.sum` but never runs
+  `go mod tidy` (opt-in) or `go work sync` (Renovate does it only when vendoring, which this repo
+  doesn't) — so the indirect block and `go.work.sum` are left stale. The workflow runs `go mod tidy`
+  in each `go.work` member, then `go work sync`, and adds the touched go.mod/go.sum plus
+  `go.work.sum` to the single commit. Unlike uv→Bazel, Go is *independent* of the other two (no
+  ordering constraint); it shares the job purely so a grouped Go+Python+Bazel PR settles in one
   `expectedHeadOid` mutation instead of racing. The tidy/sync target lists come from
-  `meta/scripts/go_derived_files.py` (`--what modules|files`), which reads `go.work`'s `use`
-  directives — so a module added to the workspace is picked up with no workflow edit. Unlike the
-  uv path, there's no "conflict" review: a bump `go mod tidy` can't settle just fails the job.
+  `meta/scripts/derived_files/go_derived_files.py` (`--what modules|files`), which reads `go.work`'s
+  `use` directives — so a module added to the workspace is picked up with no workflow edit. Unlike
+  the uv path, there's no "conflict" review: a bump `go mod tidy` can't settle just fails the job.
   MODULE.bazel.lock is *not* in this set — gazelle's `go_deps` extension is reproducible and absent
   from the lockfile, and `use_repo` tracks only direct imports (unchanged by a version bump).
-- **The devcontainer base-image pin rides it too.** `.devcontainer/Dockerfile`'s `FROM` digest
-  is derived from `//meta/devcontainer-base:image`, which is assembled over the
-  `devcontainers_base_debian` pull — so a `MODULE.bazel` bump restales it. The workflow rebuilds
-  the image and rewrites the pin (`meta/scripts/sync_base_image_pin.py`) *after* `bazel mod deps`,
-  never before: that step needs a cold output base, and the build would warm it. Runs
+- **The devcontainer base-image pin rides it too.** `.devcontainer/Dockerfile`'s `FROM` digest is
+  derived from `//meta/devcontainer-base:image`, which is assembled over the
+  `devcontainers_base_debian` pull — so a `MODULE.bazel` bump restales it. The workflow rebuilds the
+  image and rewrites the pin (`meta/scripts/derived_files/sync_base_image_pin.py`) *after* `bazel
+  mod deps`, never before: that step needs a cold output base, and the build would warm it. Runs
   `--config=local`, since this job carries no BuildBuddy key.
 - **Devcontainer feature lock rides it too.** `devcontainer upgrade` reruns when
   `devcontainer.json` moves. Like Go, it is *independent* of the uv→Bazel ordering and shares the
@@ -568,12 +570,12 @@ The *mechanism* is inference, not measurement: sender-based filtering is the nat
 but Mend's scheduling layer is not in the OSS image and nothing here proves which rule fired. Treat
 the observation as established and the cause as likely.
 
-The lever is the Mend-only `<!-- manual job -->` checkbox on the Dependency Dashboard — Mend's,
-not OSS Renovate's (`manual job` appears nowhere in the `renovate/renovate` dist), so it can move
-or vanish without a Renovate release. Ticking it as a different sender emits an `issues.edited`
-webhook Mend *does* enqueue. The decision logic is a pure function in
-`meta/scripts/renovate_manual_job.py` (tested at `//meta/scripts:test_renovate_manual_job`); the
-workflow holds only the API calls.
+The lever is the Mend-only `<!-- manual job -->` checkbox on the Dependency Dashboard — Mend's, not
+OSS Renovate's (`manual job` appears nowhere in the `renovate/renovate` dist), so it can move or
+vanish without a Renovate release. Ticking it as a different sender emits an `issues.edited` webhook
+Mend *does* enqueue. The decision logic is a pure function in
+`meta/scripts/renovate/renovate_manual_job.py` (tested at
+`//meta/scripts/renovate:test_renovate_manual_job`); the workflow holds only the API calls.
 
 Two things worth knowing before changing this:
 

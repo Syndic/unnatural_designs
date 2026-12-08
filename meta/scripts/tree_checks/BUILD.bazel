@@ -1,0 +1,223 @@
+load("@rules_python//python:defs.bzl", "py_binary", "py_library", "py_test")
+load("@unnatural_designs_pypi//:requirements.bzl", "requirement")
+
+# Every module here, for //meta/scripts:test_callers to resolve a `-m` name against.
+filegroup(
+    name = "srcs",
+    srcs = glob(["*.py"]),
+    visibility = ["//meta/scripts:__subpackages__"],
+)
+
+py_library(
+    name = "check_go_work_lib",
+    srcs = ["check_go_work.py"],
+    deps = ["//meta/scripts/common:workspace_lib"],
+)
+
+py_binary(
+    name = "check_go_work",
+    srcs = ["check_go_work.py"],
+    main = "check_go_work.py",
+    deps = ["//meta/scripts/common:workspace_lib"],
+)
+
+py_test(
+    name = "test_check_go_work",
+    size = "small",
+    srcs = ["test_check_go_work.py"],
+    main = "test_check_go_work.py",
+    deps = [
+        ":check_go_work_lib",
+        "//meta/scripts/common:workspace_lib",
+    ],
+)
+
+py_library(
+    name = "check_adr_numbers_lib",
+    srcs = ["check_adr_numbers.py"],
+    deps = ["//meta/scripts/common:workspace_lib"],
+)
+
+py_binary(
+    name = "check_adr_numbers",
+    srcs = ["check_adr_numbers.py"],
+    main = "check_adr_numbers.py",
+    deps = ["//meta/scripts/common:workspace_lib"],
+)
+
+py_test(
+    name = "test_check_adr_numbers",
+    size = "small",
+    srcs = ["test_check_adr_numbers.py"],
+    main = "test_check_adr_numbers.py",
+    deps = [
+        ":check_adr_numbers_lib",
+        "//meta/scripts/common:workspace_lib",
+    ],
+)
+
+py_library(
+    name = "check_modules_lib",
+    srcs = ["check_modules.py"],
+    deps = [
+        "//meta/scripts/common:workflows_lib",
+        "//meta/scripts/common:workspace_lib",
+    ],
+)
+
+py_binary(
+    name = "check_modules",
+    srcs = ["check_modules.py"],
+    main = "check_modules.py",
+    deps = [
+        "//meta/scripts/common:workflows_lib",
+        "//meta/scripts/common:workspace_lib",
+    ],
+)
+
+py_test(
+    name = "test_check_modules",
+    size = "small",
+    srcs = ["test_check_modules.py"],
+    main = "test_check_modules.py",
+    deps = [
+        ":check_modules_lib",
+        "//meta/scripts/common:workflows_lib",
+        "//meta/scripts/common:workspace_lib",
+    ],
+)
+
+# No script half: nothing here reads the tree, so the assertions are the whole gate. Rides
+# `bazel test //...` rather than costing a CI job of its own.
+py_test(
+    name = "test_precommit_config",
+    size = "small",
+    srcs = ["test_precommit_config.py"],
+    data = [
+        "//:.pre-commit-config.yaml",
+        "//:README.md",
+    ],
+    main = "test_precommit_config.py",
+    deps = [
+        "//meta/scripts/common:runfiles_root_lib",
+        requirement("pyyaml"),
+    ],
+)
+
+py_library(
+    name = "check_composite_action_scripts_lib",
+    srcs = ["check_composite_action_scripts.py"],
+    deps = [
+        "//meta/scripts/common:workflows_lib",
+        "//meta/scripts/common:workspace_lib",
+        requirement("pyyaml"),
+    ],
+)
+
+py_binary(
+    name = "check_composite_action_scripts",
+    srcs = ["check_composite_action_scripts.py"],
+    main = "check_composite_action_scripts.py",
+    deps = [":check_composite_action_scripts_lib"],
+)
+
+# Pure functions only: the real shellcheck run is the actionlint job's, since a Bazel sandbox on
+# every platform runner has no pinned shellcheck to call.
+py_test(
+    name = "test_check_composite_action_scripts",
+    size = "small",
+    srcs = ["test_check_composite_action_scripts.py"],
+    data = [
+        "//:.github/workflows/ci.yml",
+        "//:composite_actions",
+    ],
+    main = "test_check_composite_action_scripts.py",
+    deps = [
+        ":check_composite_action_scripts_lib",
+        "//meta/scripts/common:runfiles_root_lib",
+        "//meta/scripts/common:workflows_lib",
+        requirement("pyyaml"),
+    ],
+)
+
+py_library(
+    name = "check_secrets_dir_lib",
+    srcs = ["check_secrets_dir.py"],
+    deps = ["//meta/scripts/common:workspace_lib"],
+)
+
+py_binary(
+    name = "check_secrets_dir",
+    srcs = ["check_secrets_dir.py"],
+    main = "check_secrets_dir.py",
+    deps = ["//meta/scripts/common:workspace_lib"],
+)
+
+py_test(
+    name = "test_check_secrets_dir",
+    size = "small",
+    srcs = ["test_check_secrets_dir.py"],
+    main = "test_check_secrets_dir.py",
+    deps = [":check_secrets_dir_lib"],
+)
+
+py_library(
+    name = "check_no_cgo_lib",
+    srcs = ["check_no_cgo.py"],
+    deps = ["//meta/scripts/common:workspace_lib"],
+)
+
+py_binary(
+    name = "check_no_cgo",
+    srcs = ["check_no_cgo.py"],
+    main = "check_no_cgo.py",
+    deps = ["//meta/scripts/common:workspace_lib"],
+)
+
+py_test(
+    name = "test_check_no_cgo",
+    size = "small",
+    srcs = ["test_check_no_cgo.py"],
+    main = "test_check_no_cgo.py",
+    deps = [":check_no_cgo_lib"],
+)
+
+py_library(
+    name = "check_python_version_lib",
+    srcs = ["check_python_version.py"],
+    deps = [
+        "//meta/scripts/common:workflows_lib",
+        "//meta/scripts/common:workspace_lib",
+    ],
+)
+
+py_binary(
+    name = "check_python_version",
+    srcs = ["check_python_version.py"],
+    main = "check_python_version.py",
+    deps = [
+        "//meta/scripts/common:workflows_lib",
+        "//meta/scripts/common:workspace_lib",
+    ],
+)
+
+py_test(
+    name = "test_check_python_version",
+    size = "small",
+    srcs = ["test_check_python_version.py"],
+    # Real workflow and action files, for the same reason //meta/scripts/common:test_workflows
+    # uses them: a false positive over the repo's own YAML fails CI for everyone and no synthetic
+    # fixture shows it.
+    data = [
+        "//:.python-version",
+        "//:composite_actions",
+        "//:workflows",
+    ],
+    main = "test_check_python_version.py",
+    deps = [
+        ":check_python_version_lib",
+        "//meta/scripts/common:runfiles_root_lib",
+        "//meta/scripts/common:workflows_lib",
+        "//meta/scripts/common:workspace_lib",
+    ],
+)

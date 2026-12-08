@@ -55,8 +55,8 @@ builds and shares with [Syndic/.dotfiles](https://github.com/Syndic/.dotfiles). 
 container-side git/host plumbing (worktree resolution, host timezone, shared-index config). The
 Dockerfile pins it by digest, and that pin is a *derived file*: the digest is reproducible from
 source, so a pre-commit hook writes it with
-[`sync_base_image_pin.py`](meta/scripts/sync_base_image_pin.py) and `bazel test //...` fails when
-it drifts — see [Automation](#automation).
+[`sync_base_image_pin.py`](meta/scripts/derived_files/sync_base_image_pin.py) and `bazel test //...`
+fails when it drifts — see [Automation](#automation).
 
 **Image references**: every other image the Dockerfile pulls (today, uv's `COPY --from=`) is pinned
 as `<image>:<tag>@sha256:<index digest>`. The digest is what gets pulled, so an upstream tag moved
@@ -189,9 +189,10 @@ Target platform shortcuts are also available: `--config=linux_x86_64`, `--config
 
 ### Pure-Go policy
 
-The build is **pure-Go by policy**. [`meta/scripts/check_no_cgo.py`](meta/scripts/check_no_cgo.py)
-runs as the `no-cgo-check` CI job and rejects both direct `import "C"` and any transitive dependency
-that compiles native code. The rationale is hermeticity and build simplicity: no LLVM toolchain, no
+The build is **pure-Go by policy**.
+[`meta/scripts/tree_checks/check_no_cgo.py`](meta/scripts/tree_checks/check_no_cgo.py) runs as the
+`no-cgo-check` CI job and rejects both direct `import "C"` and any transitive dependency that
+compiles native code. The rationale is hermeticity and build simplicity: no LLVM toolchain, no
 sysroots, no Apple SDK handling, and Linux outputs are statically linked (no glibc dependency) so
 they drop into `FROM scratch` containers directly.
 
@@ -256,22 +257,22 @@ between them — see [What makes a check binding](#what-makes-a-check-binding) b
 | Trivy                                                          | Supply chain and filesystem scanning - secrets, CVEs across all ecosystems      |
 | `Repository constraint enforcement manifest consistency check` | Holds the enforcement manifest to the rules GitHub enforces on `main`           |
 
-**Devcontainer** - builds the devcontainer image and smoke-tests the toolchain it ships
-(`bazel --version`, `go version`, `python3 --version`). The job is gated on a path diff against
-the PR base: it runs the build when the PR touched anything that can change what the devcontainer
-builds, and reports success otherwise so the status check always reports. That covers its own
-definition, the shared base image beneath it, the Bazel manifests that assemble that image, and the
-module defining the set itself; membership asks whether a path *can* reach the built image rather
-than whether a given commit did, so it errs wide by design, and the `CHANGED` set in
-[`path_classification_pattern_sets.py`](meta/scripts/path_classification_pattern_sets.py) is the
-list - composed by union over `BASE`, itself over `BAZEL`, with the members that cost something
-argued beside them. The path diff is its own job and a required check in its own right, and the two
-jobs that hang off it fail when *it* fails: an unevaluated gate skips its consumers exactly the way
-a gate that ran and said no does, and GitHub counts a skipped required check as passed. Both guards
-are wanted - one blocks the merge, the other keeps a green check from claiming to have verified
-something it never looked at. The same workflow builds the shared base image on its own narrower
-path gate - one job per architecture, behind the `Base image (all platforms)` fan-in, where a
-skipped row passes because most PRs legitimately do not touch the image.
+**Devcontainer** - builds the devcontainer image and smoke-tests the toolchain it ships (`bazel
+--version`, `go version`, `python3 --version`). The job is gated on a path diff against the PR base:
+it runs the build when the PR touched anything that can change what the devcontainer builds, and
+reports success otherwise so the status check always reports. That covers its own definition, the
+shared base image beneath it, the Bazel manifests that assemble that image, and the module defining
+the set itself; membership asks whether a path *can* reach the built image rather than whether a
+given commit did, so it errs wide by design, and the `CHANGED` set in
+[`path_classification_pattern_sets.py`](meta/scripts/path_classification/path_classification_pattern_sets.py)
+is the list - composed by union over `BASE`, itself over `BAZEL`, with the members that cost
+something argued beside them. The path diff is its own job and a required check in its own right,
+and the two jobs that hang off it fail when *it* fails: an unevaluated gate skips its consumers
+exactly the way a gate that ran and said no does, and GitHub counts a skipped required check as
+passed. Both guards are wanted - one blocks the merge, the other keeps a green check from claiming
+to have verified something it never looked at. The same workflow builds the shared base image on its
+own narrower path gate - one job per architecture, behind the `Base image (all platforms)` fan-in,
+where a skipped row passes because most PRs legitimately do not touch the image.
 
 **Self-test - commit-file-via-app** (`Action self-test`) - exercises the
 [`commit-file-via-app`](.github/actions/commit-file-via-app/README.md) composite action end-to-end
@@ -293,13 +294,14 @@ A check
 unhooked from `needs` to parallelise it keeps gating; a check absent from the ruleset gates nothing
 however many jobs wait on it.
 
-[`meta/scripts/ci_enforcement_manifest.py`](meta/scripts/ci_enforcement_manifest.py) is that list
-written down where something can read it, and `//meta/scripts:test_ci_enforcement_manifest` fails a
-job classified as neither required nor deliberately not. The manifest is a demand, and
-`Repository constraint enforcement manifest consistency check` in `security.yml` is what holds the
-repository to it: it reads what GitHub enforces on `main` and fails when the two disagree either
-way. Changing the demand goes through review like any other change - see
-[ADR 0003](meta/docs/adr/0003-the-enforcement-manifest-is-a-demand-not-a-mirror.md).
+[`meta/scripts/enforcement/ci_enforcement_manifest.py`](meta/scripts/enforcement/ci_enforcement_manifest.py)
+is that list written down where something can read it, and
+`//meta/scripts/enforcement:test_ci_enforcement_manifest` fails a job classified as neither required
+nor deliberately not. The manifest is a demand, and `Repository constraint enforcement manifest
+consistency check` in `security.yml` is what holds the repository to it: it reads what GitHub
+enforces on `main` and fails when the two disagree either way. Changing the demand goes through
+review like any other change - see [ADR
+0003](meta/docs/adr/0003-the-enforcement-manifest-is-a-demand-not-a-mirror.md).
 
 Every job in the two tables above is required except `Coverage upload`, which is advisory
 deliberately: Codecov is a service outside the tree, so its outage, or a fork PR without the token,
@@ -353,14 +355,14 @@ Hooks that fix the problem they detect (`bazel-mod-tidy`, `uv-lock-fresh`, `base
 `ruff-check`, `ruff-format`, `gazelle`) or prevent unsafe content from entering the repo
 (`check-secrets-dir`) run here. Verification-only checks live in the editor instead (see **Editor
 integration** below) so they can surface findings without blocking a commit when you want to switch
-contexts. `//meta/scripts:test_precommit_config` keeps this list and the table below honest
-against [`.pre-commit-config.yaml`](.pre-commit-config.yaml).
+contexts. `//meta/scripts/tree_checks:test_precommit_config` keeps this list and the table below
+honest against [`.pre-commit-config.yaml`](.pre-commit-config.yaml).
 
 | Hook                | Triggers on                                  |
 | ------------------- | -------------------------------------------- |
 | `bazel-mod-tidy`    | `go.mod`, `go.work`, `go.sum`                |
 | `uv-lock-fresh`     | `pyproject.toml`, `uv.lock`, `requirements_lock.txt` |
-| `base-image-pin`    | every commit; acts on the base-image inputs in [`path_classification_pattern_sets.py`](meta/scripts/path_classification_pattern_sets.py) |
+| `base-image-pin`    | every commit; acts on the base-image inputs in [`path_classification_pattern_sets.py`](meta/scripts/path_classification/path_classification_pattern_sets.py) |
 | `ruff-check`        | `*.py` files                                 |
 | `ruff-format`       | `*.py` files                                 |
 | `gazelle`           | `*.go` files                                 |
@@ -529,8 +531,9 @@ only, so a `>=3.12` claim is unverified until something actually exercises 3.12.
 you never test is a guess — give such a member a test matrix over the range, or narrow the claim.
 
 Every copy above fails **silently** when it drifts, since a stale level is still a valid one.
-[`meta/scripts/check_python_version.py`](meta/scripts/check_python_version.py) is what turns that
-into a red check; it discovers workflows by glob, so a new one is covered without an edit.
+[`meta/scripts/tree_checks/check_python_version.py`](meta/scripts/tree_checks/check_python_version.py)
+is what turns that into a red check; it discovers workflows by glob, so a new one is covered without
+an edit.
 
 Three grouping exceptions in [`renovate.json`](renovate.json)'s `packageRules` keep *major* bumps
 atomic. Each is scoped with `matchUpdateTypes: ["major"]` so it cannot overlap the minor/patch
@@ -553,8 +556,9 @@ minor:
 
 Isolating the minor means that wait blocks one PR rather than every dependency update. Because the
 ordering is load-bearing and its failure is silent — a reordered file just quietly re-batches the
-minors — [`//meta/scripts:test_renovate_grouping`](meta/scripts/test_renovate_grouping.py) holds
-it, selecting every grouping rule that can match a minor or patch update rather than a list of
+minors —
+[`//meta/scripts/renovate:test_renovate_grouping`](meta/scripts/renovate/test_renovate_grouping.py)
+holds it, selecting every grouping rule that can match a minor or patch update rather than a list of
 names.
 
 Two rules set no `groupName` at all. `matchManagers: ["devcontainer"]` with `pinDigests: false`
@@ -602,7 +606,7 @@ allowlist):
 
 | Workflow | Trigger paths | Re-runs | Commits |
 | --- | --- | --- | --- |
-| [`renovate-derived-files.yml`](.github/workflows/renovate-derived-files.yml) | `pyproject.toml`, `uv.lock`, `requirements_lock.txt`, `MODULE.bazel`, `.bazelversion`, `**/go.mod`, `go.work`, `.devcontainer/devcontainer.json` | [`meta/scripts/ratify_renovate_proposals.py`](meta/scripts/ratify_renovate_proposals.py) (`uv lock --upgrade-package <each>` + `uv export`), then `bazel mod deps --lockfile_mode=update`, `go mod tidy` + `go work sync`, and `devcontainer upgrade` | `uv.lock`, `requirements_lock.txt`, `MODULE.bazel.lock`, `.devcontainer/Dockerfile` (the base-image pin), the touched `go.mod`/`go.sum` + `go.work.sum`, `.devcontainer/devcontainer-lock.json` |
+| [`renovate-derived-files.yml`](.github/workflows/renovate-derived-files.yml) | `pyproject.toml`, `uv.lock`, `requirements_lock.txt`, `MODULE.bazel`, `.bazelversion`, `**/go.mod`, `go.work`, `.devcontainer/devcontainer.json` | [`meta/scripts/renovate/ratify_renovate_proposals.py`](meta/scripts/renovate/ratify_renovate_proposals.py) (`uv lock --upgrade-package <each>` + `uv export`), then `bazel mod deps --lockfile_mode=update`, `go mod tidy` + `go work sync`, and `devcontainer upgrade` | `uv.lock`, `requirements_lock.txt`, `MODULE.bazel.lock`, `.devcontainer/Dockerfile` (the base-image pin), the touched `go.mod`/`go.sum` + `go.work.sum`, `.devcontainer/devcontainer-lock.json` |
 
 The uv step runs before the Bazel step, and a Python change triggers the Bazel step when it moves
 `requirements_lock.txt`: `pip.parse` reads that file, and the artifact hashes it resolves are
@@ -618,11 +622,11 @@ the drifted lock fails the build instead of merging quietly.
 
 The uv step ratifies Renovate's `requirements_lock.txt` edits: it extracts the proposed package
 names, asks uv to re-resolve with those packages flagged for upgrade, and either commits the result
-or files a `REQUEST_CHANGES` review on the PR (with the script's diagnosis) if uv refuses to
-advance a proposed bump. The diff parsing and pep440 comparison live in
-[`meta/scripts/ratify_renovate_proposals.py`](meta/scripts/ratify_renovate_proposals.py) under
-unit tests (`bazel test //meta/scripts:test_ratify_renovate_proposals`); the workflow handles
-only the Actions-context side effects (commit, file/dismiss reviews).
+or files a `REQUEST_CHANGES` review on the PR (with the script's diagnosis) if uv refuses to advance
+a proposed bump. The diff parsing and pep440 comparison live in
+[`meta/scripts/renovate/ratify_renovate_proposals.py`](meta/scripts/renovate/ratify_renovate_proposals.py)
+under unit tests (`bazel test //meta/scripts/renovate:test_ratify_renovate_proposals`); the workflow
+handles only the Actions-context side effects (commit, file/dismiss reviews).
 
 The workflow delegates the actual commit to the shared composite action
 [`.github/actions/commit-file-via-app/`](.github/actions/commit-file-via-app/action.yml), which
@@ -660,9 +664,9 @@ A request already in flight when it wakes is waited out rather than failed, so u
 mistaken for rot. It costs one extra Renovate job a month.
 
 That checkbox is Mend's own, not OSS Renovate's, and on the Community tier it is the only way to
-request a run — there is no public trigger API. Renovate unticks it during the run it starts, so
-the lever re-arms itself. The body edit lives in
-[`meta/scripts/renovate_manual_job.py`](meta/scripts/renovate_manual_job.py) under unit tests
-(`bazel test //meta/scripts:test_renovate_manual_job`); the workflow handles only the API calls.
-See [`.claude/CLAUDE.md`](.claude/CLAUDE.md) "Renovate run after automerge" for the evidence and
-for the `platformAutomerge: false` alternative that was considered and rejected.
+request a run — there is no public trigger API. Renovate unticks it during the run it starts, so the
+lever re-arms itself. The body edit lives in
+[`meta/scripts/renovate/renovate_manual_job.py`](meta/scripts/renovate/renovate_manual_job.py) under
+unit tests (`bazel test //meta/scripts/renovate:test_renovate_manual_job`); the workflow handles
+only the API calls. See [`.claude/CLAUDE.md`](.claude/CLAUDE.md) "Renovate run after automerge" for
+the evidence and for the `platformAutomerge: false` alternative that was considered and rejected.

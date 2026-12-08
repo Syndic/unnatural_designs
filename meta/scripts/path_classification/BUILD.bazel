@@ -1,0 +1,79 @@
+load("@rules_python//python:defs.bzl", "py_binary", "py_library", "py_test")
+
+# Every module here, for //meta/scripts:test_callers to resolve a `-m` name against.
+filegroup(
+    name = "srcs",
+    srcs = glob(["*.py"]),
+    visibility = ["//meta/scripts:__subpackages__"],
+)
+
+# The named pattern sets every consumer classifies paths against. Plain module-level constants
+# composed by set union, so there is no format to parse and no resolver to get wrong; a mistyped
+# set name is an import-time NameError rather than a silently empty group.
+py_library(
+    name = "path_classification_pattern_sets_lib",
+    srcs = ["path_classification_pattern_sets.py"],
+    visibility = ["//meta/scripts:__subpackages__"],
+)
+
+py_test(
+    name = "test_path_classification_pattern_sets",
+    size = "small",
+    srcs = ["test_path_classification_pattern_sets.py"],
+    # The two paths the self-test set gates on, so a rename fails here rather than leaving a
+    # pattern and a constant stale together.
+    data = [
+        "//:.github/workflows/commit-file-via-app-selftest.yml",
+        "//:composite_actions",
+    ],
+    main = "test_path_classification_pattern_sets.py",
+    deps = [
+        ":path_classification_pattern_sets_lib",
+        "//meta/scripts/common:runfiles_root_lib",
+    ],
+)
+
+py_library(
+    name = "classify_changed_paths_lib",
+    srcs = ["classify_changed_paths.py"],
+    visibility = ["//meta/scripts:__subpackages__"],
+    deps = [":path_classification_pattern_sets_lib"],
+)
+
+py_binary(
+    name = "classify_changed_paths",
+    srcs = ["classify_changed_paths.py"],
+    main = "classify_changed_paths.py",
+    deps = [":path_classification_pattern_sets_lib"],
+)
+
+py_test(
+    name = "test_classify_changed_paths",
+    size = "small",
+    srcs = ["test_classify_changed_paths.py"],
+    main = "test_classify_changed_paths.py",
+    deps = [
+        ":classify_changed_paths_lib",
+        # Direct: TestSelect resolves caller names against the real sets, since resolving them is
+        # what `select` does. It asserts nothing about their contents.
+        ":path_classification_pattern_sets_lib",
+    ],
+)
+
+# Every caller's `--emit` names against the sets, found by glob for the reason //:workflows gives:
+# a new caller is exactly when a name is most likely to be wrong, and a curated list would miss it.
+py_test(
+    name = "test_classify_changed_paths_callers",
+    size = "small",
+    srcs = ["test_classify_changed_paths_callers.py"],
+    data = [
+        "//:composite_actions",
+        "//:workflows",
+    ],
+    main = "test_classify_changed_paths_callers.py",
+    deps = [
+        ":classify_changed_paths_lib",
+        "//meta/scripts/common:runfiles_root_lib",
+        "//meta/scripts/common:workflows_lib",
+    ],
+)

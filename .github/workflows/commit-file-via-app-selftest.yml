@@ -64,14 +64,15 @@ jobs:
       # required check reads as a pass.
       #
       # Which paths are in the set, and why, lives in
-      # meta/scripts/path_classification_pattern_sets.py; the three-dot diff lives in the script.
+      # meta/scripts/path_classification/path_classification_pattern_sets.py; the three-dot diff
+      # lives in the script.
       - name: Classify changed paths
         id: classify
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
-          python3 meta/scripts/classify_changed_paths.py \
+          python3 -m meta.scripts.path_classification.classify_changed_paths \
             --base "${BASE_SHA}" \
             --emit commit_file_via_app
 
