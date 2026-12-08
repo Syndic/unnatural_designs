@@ -182,8 +182,9 @@ jobs:
             echo "FAIL: commit is not web-flow signed (verification.verified=${VERIFIED})"
             exit 1
           fi
-          if ! gh api "repos/${REPO}/contents/README.md?ref=${SCRATCH_BRANCH}" --jq .content \
-              | base64 -d | grep -qF "${COMMIT_MARKER}"; then
+          README=$(gh api "repos/${REPO}/contents/README.md?ref=${SCRATCH_BRANCH}" --jq .content \
+            | base64 -d)
+          if ! grep -qF "${COMMIT_MARKER}" <<< "${README}"; then
             echo "FAIL: committed README.md is missing the selftest marker"
             exit 1
           fi
@@ -271,8 +272,9 @@ jobs:
             echo "      (${UNCHANGED_PATH} had no diff and must not be rewritten)"
             exit 1
           fi
-          if ! gh api "repos/${REPO}/contents/README.md?ref=${SCRATCH_BRANCH}" --jq .content \
-              | base64 -d | grep -qF "${PARTIAL_MARKER}"; then
+          README=$(gh api "repos/${REPO}/contents/README.md?ref=${SCRATCH_BRANCH}" --jq .content \
+            | base64 -d)
+          if ! grep -qF "${PARTIAL_MARKER}" <<< "${README}"; then
             echo "FAIL: committed README.md is missing the partial-diff marker"
             exit 1
           fi

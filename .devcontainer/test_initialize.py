@@ -117,5 +117,40 @@ class TestTimezoneDiscovery(unittest.TestCase):
         self.assertEqual(_sh("initialize_sanitize_tz", ""), "")
 
 
+class TestDockerDesktopDetection(unittest.TestCase):
+    """Decides whether the host needs a placeholder ssh-agent socket created under sudo."""
+
+    def _detects(self, script: str) -> bool:
+        result = subprocess.run(
+            ["bash", "-c", f"{_SOURCE_ONLY}; {script}", "_", str(_INITIALIZE_SH)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertIn(result.returncode, (0, 1), result.stderr)
+        return result.returncode == 0
+
+    def test_docker_desktop_detected(self):
+        self.assertTrue(
+            self._detects("initialize_is_docker_desktop 'Operating System: Docker Desktop'")
+        )
+
+    def test_other_engine_not_detected(self):
+        self.assertFalse(self._detects("initialize_is_docker_desktop 'Operating System: Ubuntu'"))
+
+    def test_empty_not_detected(self):
+        self.assertFalse(self._detects("initialize_is_docker_desktop ''"))
+
+    def test_early_match_in_output_larger_than_a_pipe_buffer(self):
+        # Piped into `grep -q` under pipefail, this input fails every time: grep exits at the
+        # first line and the writer, still holding megabytes, takes SIGPIPE.
+        self.assertTrue(
+            self._detects(
+                'big="$(head -c 4000000 /dev/zero | tr "\\0" x)"; '
+                'initialize_is_docker_desktop "Docker Desktop"$\'\\n\'"$big"'
+            )
+        )
+
+
 if __name__ == "__main__":
     sys.exit(0 if unittest.main(exit=False).result.wasSuccessful() else 1)
