@@ -375,7 +375,7 @@ jobs:
             tz="$(cat .devcontainer/.git-plumbing/host-timezone)"
             test -n "$tz"
             test "$(cat /etc/timezone)" = "$tz"
-            grep -q "zoneinfo/${tz}$" <<<"$(readlink /etc/localtime)"
+            [[ "$(readlink /etc/localtime)" == *"zoneinfo/${tz}" ]]
             test "$(grep -c '^TZ=' /etc/environment)" = "1"
 
             # CI is a full clone, so the bridge must no-op: the workspace mount already
