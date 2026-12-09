@@ -11,7 +11,7 @@ set -euo pipefail
 # never go stale and concurrent worktrees don't collide. Full rationale lives in
 # "What the plumbing solves" in meta/devcontainer-base/README.md.
 #
-# The `initialize_*` functions are pure, split out so test_plumbing.py can source this
+# The `initialize_*` functions are pure, split out so test_initialize.py can source this
 # file and exercise them without touching host state.
 
 # /etc/localtime's symlink target -> IANA zone name, or empty if it isn't a zoneinfo link.
@@ -51,6 +51,12 @@ initialize_first_abs_path() {
     /*) printf '%s' "$first" ;;
     *) printf '' ;;
   esac
+}
+
+# Whether `docker info` output ($1) comes from Docker Desktop. A here-string, not a pipe: under
+# pipefail `grep -q` exiting at the first match can SIGPIPE the writer and fail a true match.
+initialize_is_docker_desktop() {
+  grep -q "Docker Desktop" <<<"$1"
 }
 
 # Sourcing (the tests) stops here; only direct execution runs the imperative body below.
@@ -150,7 +156,7 @@ fi
 # Placeholder makes the bind succeed; SSH forwarding won't be functional
 # there but the container can start (CI smoke jobs don't sign commits).
 docker_info="$(docker info 2>/dev/null || true)"
-if ! printf '%s' "$docker_info" | grep -q "Docker Desktop"; then
+if ! initialize_is_docker_desktop "$docker_info"; then
   if [ ! -e /run/host-services/ssh-auth.sock ]; then
     sudo mkdir -p /run/host-services
     sudo touch /run/host-services/ssh-auth.sock
