@@ -39,7 +39,7 @@ done
 
 # Install golangci-lint. Version is pinned and tracked by Renovate (see renovate.json).
 # renovate: datasource=github-releases depName=golangci/golangci-lint
-GOLANGCI_LINT_VERSION=v2.15.0
+GOLANGCI_LINT_VERSION=v2.16.0
 go install "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@${GOLANGCI_LINT_VERSION}"
 
 # Install gopls (Go language server) for hover, jump-to-definition, refactor.
@@ -69,7 +69,7 @@ go install "github.com/josharian/impl@${IMPL_VERSION}"
 
 # Install gremlins — Go mutation testing.
 # renovate: datasource=go depName=github.com/go-gremlins/gremlins
-GREMLINS_VERSION=v0.7.0
+GREMLINS_VERSION=v0.8.0
 go install "github.com/go-gremlins/gremlins/cmd/gremlins@${GREMLINS_VERSION}"
 
 # Wire up the pre-commit hooks. pre-commit itself is installed at image build

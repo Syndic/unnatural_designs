@@ -2,7 +2,7 @@ module github.com/Syndic/unnatural_designs/tools/network_infrastructure_maintena
 
 go 1.26.1
 
-require github.com/vbauerster/mpb/v8 v8.16.3
+require github.com/vbauerster/mpb/v8 v8.17.0
 
 require (
 	github.com/VividCortex/ewma v1.2.0 // indirect
@@ -10,5 +10,5 @@ require (
 	github.com/clipperhouse/uax29/v2 v2.7.0 // indirect
 	github.com/mattn/go-runewidth v0.0.31 // indirect
 	github.com/vbauerster/cupwriter v0.0.5 // indirect
-	golang.org/x/sys v0.49.0 // indirect
+	golang.org/x/sys v0.50.0 // indirect
 )
