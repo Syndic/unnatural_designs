@@ -1,0 +1,125 @@
+load("@rules_python//python:defs.bzl", "py_binary", "py_library", "py_test")
+load("@unnatural_designs_pypi//:requirements.bzl", "requirement")
+
+# Every module here, for //meta/scripts:test_callers to resolve a `-m` name against.
+filegroup(
+    name = "srcs",
+    srcs = glob(["*.py"]),
+    visibility = ["//meta/scripts:__subpackages__"],
+)
+
+py_library(
+    name = "codeql_extraction_report_lib",
+    srcs = ["codeql_extraction_report.py"],
+    deps = ["//meta/scripts/common:workspace_lib"],
+)
+
+py_binary(
+    name = "codeql_extraction_report",
+    srcs = ["codeql_extraction_report.py"],
+    main = "codeql_extraction_report.py",
+    deps = ["//meta/scripts/common:workspace_lib"],
+)
+
+py_test(
+    name = "test_codeql_extraction_report",
+    size = "small",
+    srcs = ["test_codeql_extraction_report.py"],
+    main = "test_codeql_extraction_report.py",
+    deps = [
+        ":codeql_extraction_report_lib",
+        "//meta/scripts/common:workspace_lib",
+    ],
+)
+
+# The assertion is the whole gate. What it guards fails only once go.work outruns the runner
+# image's Go, which is too late to learn it from CI.
+py_test(
+    name = "test_codeql_toolchain",
+    size = "small",
+    srcs = ["test_codeql_toolchain.py"],
+    # CLAUDE.md for the one copy of the fan-in's name the manifest test does not read.
+    data = [
+        "//:.claude/CLAUDE.md",
+        "//:.github/workflows/security.yml",
+    ],
+    main = "test_codeql_toolchain.py",
+    deps = [
+        "//meta/scripts/common:runfiles_root_lib",
+        requirement("pyyaml"),
+    ],
+)
+
+# Coverage's counterpart to the CodeQL report: `bazel coverage` exiting 0 is not evidence that every
+# language was measured. Run by ci.yml's `Coverage` job, outside Bazel, since it calls `bazel query`.
+py_binary(
+    name = "coverage_report_check",
+    srcs = ["coverage_report_check.py"],
+    main = "coverage_report_check.py",
+    deps = ["//meta/scripts/common:workspace_lib"],
+)
+
+py_library(
+    name = "coverage_report_check_lib",
+    srcs = ["coverage_report_check.py"],
+    deps = ["//meta/scripts/common:workspace_lib"],
+)
+
+py_test(
+    name = "test_coverage_report_check",
+    size = "small",
+    srcs = ["test_coverage_report_check.py"],
+    main = "test_coverage_report_check.py",
+    deps = [":coverage_report_check_lib"],
+)
+
+# Semgrep's counterpart to the CodeQL report, and deliberately not sharing code with it: this one
+# runs inside the `semgrep/semgrep` container, which is Python 3.12, so it can import nothing from
+# this tree — `workspace.py` is a SyntaxError there. No `deps` is the constraint, not an omission.
+py_library(
+    name = "semgrep_scan_report_lib",
+    srcs = ["semgrep_scan_report.py"],
+)
+
+py_binary(
+    name = "semgrep_scan_report",
+    srcs = ["semgrep_scan_report.py"],
+    main = "semgrep_scan_report.py",
+)
+
+py_test(
+    name = "test_semgrep_scan_report",
+    size = "small",
+    srcs = ["test_semgrep_scan_report.py"],
+    main = "test_semgrep_scan_report.py",
+    deps = [":semgrep_scan_report_lib"],
+)
+
+# The assertion is the whole gate, and the sharpest case of it: what this guards regresses only on
+# push-to-main and the weekly schedule, because `semgrep ci` diff-scans on pull requests and never
+# reaches the file at issue. A green PR is not evidence here.
+py_test(
+    name = "test_semgrep_budget",
+    size = "small",
+    srcs = ["test_semgrep_budget.py"],
+    data = [
+        "//:.github/workflows/security.yml",
+        "//:MODULE.bazel.lock",
+    ],
+    main = "test_semgrep_budget.py",
+    deps = [
+        "//meta/scripts/common:runfiles_root_lib",
+        requirement("pyyaml"),
+    ],
+)
+
+# The assertion is the whole gate. What it guards is invisible while the uv workspace has no
+# members — the export is correct by coincidence until the day one lands.
+py_test(
+    name = "test_pip_audit_coverage",
+    size = "small",
+    srcs = ["test_pip_audit_coverage.py"],
+    data = ["//:.github/workflows/security.yml"],
+    main = "test_pip_audit_coverage.py",
+    deps = ["//meta/scripts/common:runfiles_root_lib"],
+)

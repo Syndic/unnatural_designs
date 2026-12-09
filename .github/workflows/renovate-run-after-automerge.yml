@@ -123,7 +123,7 @@ jobs:
               continue
             }
             reads=$((reads + 1))
-            state=$(python3 meta/scripts/renovate_manual_job.py --check < body.next.md)
+            state=$(python3 -m meta.scripts.renovate.renovate_manual_job --check < body.next.md)
             case "${state}" in
               clear)
                 mv body.next.md body.md
@@ -159,7 +159,7 @@ jobs:
 
       - name: Tick the manual-job checkbox
         id: tick
-        run: python3 meta/scripts/renovate_manual_job.py < body.md > body.new.md
+        run: python3 -m meta.scripts.renovate.renovate_manual_job < body.md > body.new.md
 
       # Mend owns this checkbox and has removed it before (renovatebot/renovate#20386). Failing
       # loudly beats a green run that silently stopped requesting anything.
@@ -232,7 +232,7 @@ jobs:
             # `set -e` a failed substitution exits the step immediately, skipping every diagnostic
             # below it. Still fail-closed — a persistent failure just runs out the clock.
             state=$(gh api "repos/${REPO}/issues/${ISSUE}" | jq -j .body \
-              | python3 meta/scripts/renovate_manual_job.py --check) || {
+              | python3 -m meta.scripts.renovate.renovate_manual_job --check) || {
               echo "Poll attempt failed (transient?); retrying."
               continue
             }

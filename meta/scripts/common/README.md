@@ -1,0 +1,17 @@
+# meta/scripts/common
+
+Helpers the other packages share. Their libraries are visible only within `//meta/scripts`, bar
+`runfiles_root`.
+
+`workspace.py` is a shared helper for the tree checks (Bazel workspace discovery, module
+enumeration); `test_workspace.py` covers it directly. `workflows.py` is the same idea for GitHub
+Actions YAML, and is the only module here with a third-party dependency; what that means for the
+modules importing it is [../README.md](../README.md)'s "`uv run` or a bare `python3`".
+
+`runfiles_root.py` is the repository root as a test sees it, and every test that reads a file by
+path builds it from `RUNFILES_ROOT`. Its library is visible beyond `//meta/scripts` because
+`.devcontainer/` and `meta/devcontainer-base/` import it too. Why it is the runfiles tree and never
+`.resolve()`d is its docstring; tests reading generated data deps fail if that ever changes.
+
+`shell.py` reads commands out of a `run:` script, so the classifier's `--emit` reader and
+`../test_callers.py` agree on what a command is; `test_shell.py` covers it.

@@ -40,11 +40,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # `--timeout` is semgrep's per-rule, per-file budget, raised from its 5s default because one
-      # p/secrets rule needs 5.980s on MODULE.bazel.lock (#294). Over budget semgrep drops the
-      # whole file and still exits 0. That costs real coverage rather than a second opinion: the
-      # rule catches `user:pass@host` URIs, which Trivy's secret rules do not match, and a
-      # generated lock file is where a private index or registry credential lands without anyone
-      # typing it. //meta/scripts:test_semgrep_budget holds this value and the size it assumes.
+      # p/secrets rule needs 5.980s on MODULE.bazel.lock (#294). Over budget semgrep drops the whole
+      # file and still exits 0. That costs real coverage rather than a second opinion: the rule
+      # catches `user:pass@host` URIs, which Trivy's secret rules do not match, and a generated lock
+      # file is where a private index or registry credential lands without anyone typing it.
+      # //meta/scripts/scan_completeness:test_semgrep_budget holds this value and the size it
+      # assumes.
       - run: semgrep ci --timeout 15 --json-output="${RUNNER_TEMP}/semgrep.json"
         env:
           SEMGREP_RULES: p/golang p/python p/secrets
@@ -57,7 +58,7 @@ jobs:
       - name: Report scan coverage
         if: always()
         run: |
-          python3 meta/scripts/semgrep_scan_report.py \
+          python3 -m meta.scripts.scan_completeness.semgrep_scan_report \
             "${RUNNER_TEMP}/semgrep.json" \
             --summary "${GITHUB_STEP_SUMMARY}"
 
@@ -70,7 +71,7 @@ jobs:
     env:
       # Both pin an input the extraction report reads, so that "the report could not check" stops
       # being reachable by a change of GitHub's defaults. See .claude/CLAUDE.md "CodeQL runs as
-      # advanced setup"; //meta/scripts:test_codeql_toolchain keeps them here.
+      # advanced setup"; //meta/scripts/scan_completeness:test_codeql_toolchain keeps them here.
       #
       # Overlay reuses a database built from another commit and re-extracts only changed source
       # files, so extraction diagnostics stop being a property of the commit under test.
@@ -101,9 +102,10 @@ jobs:
         with:
           persist-credentials: false
 
-      # Ahead of init on purpose: the Go autobuilder runs under GOTOOLCHAIN=local, so whatever
-      # is on PATH when extraction starts is the only toolchain it can use.
-      # //meta/scripts:test_codeql_toolchain keeps this step, and its position, from being lost.
+      # Ahead of init on purpose: the Go autobuilder runs under GOTOOLCHAIN=local, so whatever is on
+      # PATH when extraction starts is the only toolchain it can use.
+      # //meta/scripts/scan_completeness:test_codeql_toolchain keeps this step, and its position,
+      # from being lost.
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         if: matrix.language == 'go'
         with:
@@ -141,7 +143,7 @@ jobs:
           SARIF_DIR: ${{ steps.analyze.outputs.sarif-output }}
           LANGUAGE: ${{ matrix.language }}
         run: |
-          python3 meta/scripts/codeql_extraction_report.py \
+          python3 -m meta.scripts.scan_completeness.codeql_extraction_report \
             "${SARIF_DIR}/${LANGUAGE}.sarif" \
             --language "${LANGUAGE}" \
             --summary "${GITHUB_STEP_SUMMARY}"
@@ -149,7 +151,7 @@ jobs:
   # Fan-in for the ruleset; the pattern's reasoning is at devcontainer.yml's `base-image-all`.
   # Strict on `skipped` unlike that one, since nothing gates this matrix. `if: always()` is
   # load-bearing: without it a failed matrix skips this job, and a skipped check counts as
-  # passing. //meta/scripts:test_ci_enforcement_manifest keeps both.
+  # passing. //meta/scripts/enforcement:test_ci_enforcement_manifest keeps both.
   codeql-all:
     name: CodeQL Analysis (all languages)
     runs-on: ubuntu-latest
@@ -253,10 +255,10 @@ jobs:
       # nothing. Latent while `members` is empty, which is exactly how it would ship unnoticed.
       # `--no-emit-workspace` supersedes `--no-emit-project`: it drops every member rather than
       # just the root, so first-party packages stay out of the audit as `--all-packages` pulls
-      # them in. //meta/scripts:test_pip_audit_coverage holds both flags here.
+      # them in. //meta/scripts/scan_completeness:test_pip_audit_coverage holds both flags here.
       # These deliberately differ from the `requirements_lock.txt` trio (pre-commit hook, ratify
       # script, freshness check), which must stay identical to *each other*; don't harmonise the
-      # two sets — see TestUvExport in meta/scripts/test_check_modules.py.
+      # two sets — see TestUvExport in meta/scripts/tree_checks/test_check_modules.py.
       - name: Export uv.lock to requirements.txt
         run: |
           uv export --format requirements-txt --all-packages --no-emit-workspace \
@@ -324,4 +326,4 @@ jobs:
       - name: Compare the manifest with the repository's rules
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: python3 meta/scripts/check_repository_constraints.py
+        run: python3 -m meta.scripts.enforcement.check_repository_constraints

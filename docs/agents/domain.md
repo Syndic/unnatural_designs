@@ -22,7 +22,7 @@ directory still says whose decision it is: repo-wide, or one context's.
 **To get the next number, ask the check — don't search the repo:**
 
 ```
-python3 meta/scripts/check_adr_numbers.py --next
+python3 -m meta.scripts.tree_checks.check_adr_numbers --next
 ```
 
 It prints the number alone (e.g. `0003`) so it can be substituted straight into a filename, and it
@@ -30,8 +30,8 @@ answers even while a collision exists, since that is when you most need it. The 
 highest in use plus one, never a gap left by a deleted ADR — reusing one would break every
 reference to the original.
 
-`meta/scripts/check_adr_numbers.py` with no arguments enforces both the uniqueness and the
-`NNNN-kebab-slug.md` filename shape, as the `ADR number uniqueness check` CI job. A duplicate is
+`meta/scripts/tree_checks/check_adr_numbers.py` with no arguments enforces both the uniqueness and
+the `NNNN-kebab-slug.md` filename shape, as the `ADR number uniqueness check` CI job. A duplicate is
 reported with a free number to move to, so a collision carries its own fix.
 
 If any of these files don't exist, **proceed silently**. Don't flag their absence; don't suggest

@@ -46,7 +46,7 @@ jobs:
           fi
           echo "MODULE.bazel and MODULE.bazel.lock are what 'bazel mod tidy' produces."
 
-  # The repo's `meta/scripts/*.py` target the language level in //:.python-version, which ruff
+  # The repo's `meta/scripts/**/*.py` target the language level in //:.python-version, which ruff
   # and ty also enforce via pyproject.toml's `requires-python`. Ubuntu-24.04 still ships 3.12 as
   # `python3`, so every job running a script outside Bazel reads that file rather than carrying
   # its own literal. Renovate's `pyenv` manager keeps it current, and the python-version-check
@@ -71,7 +71,7 @@ jobs:
       # imports a third-party package (PyYAML, to parse workflow matrices rather than
       # pattern-match them). `--frozen` uses the committed lock as-is — the script's own
       # `uv lock --check` is what polices its freshness.
-      - run: uv run --frozen python3 meta/scripts/check_modules.py
+      - run: uv run --frozen python3 -m meta.scripts.tree_checks.check_modules
 
   go-work-check:
     name: go.work consistency/completeness check
@@ -81,7 +81,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version-file: .python-version
-      - run: python3 meta/scripts/check_go_work.py
+      - run: python3 -m meta.scripts.tree_checks.check_go_work
 
   adr-numbers-check:
     name: ADR number uniqueness check
@@ -91,7 +91,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version-file: .python-version
-      - run: python3 meta/scripts/check_adr_numbers.py
+      - run: python3 -m meta.scripts.tree_checks.check_adr_numbers
 
   # Holds the four copies of the language level that cannot read //:.python-version to it, and
   # refuses a setup-python step that reintroduces a literal. Every one of them fails silently on
@@ -106,8 +106,8 @@ jobs:
         with:
           python-version-file: .python-version
       # `uv run`, for the same reason modules-check above uses it: this guard reads steps out of
-      # workflow YAML via `_workflows.py` (PyYAML) rather than pattern-matching lines.
-      - run: uv run --frozen python3 meta/scripts/check_python_version.py
+      # workflow YAML via `workflows.py` (PyYAML) rather than pattern-matching lines.
+      - run: uv run --frozen python3 -m meta.scripts.tree_checks.check_python_version
 
   secrets-check:
     name: Secrets check
@@ -117,12 +117,12 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version-file: .python-version
-      - run: python3 meta/scripts/check_secrets_dir.py
+      - run: python3 -m meta.scripts.tree_checks.check_secrets_dir
 
   # ── Content checks: read code, or build and test it ───────────────────────────────────────
   # Each waits on every metadata check — through this anchor, or through the job it fans in or
   # consumes — and on no other content check. A fan-in's `always()` is the only `if:` here.
-  # //meta/scripts:test_ci_metadata_gate holds it.
+  # //meta/scripts/enforcement:test_ci_metadata_gate holds it.
   gazelle-check:
     name: Gazelle BUILD file check
     runs-on: ubuntu-latest
@@ -163,7 +163,7 @@ jobs:
           # key and warns when it can't find them (this is a Bazel monorepo with
           # per-module go.mod files, none at the root).
           cache: false
-      - run: python3 meta/scripts/check_no_cgo.py
+      - run: python3 -m meta.scripts.tree_checks.check_no_cgo
 
   # TEND(lang-expand): this job lints Go only. When a new language is adopted, add a sibling
   # job (e.g. ruff for Python) — do not extend this matrix, the linter is Go-specific.
@@ -187,7 +187,7 @@ jobs:
   # Strict on `skipped` like security.yml's siblings: a row that never ran is a module that was
   # never linted, and the metadata gate is the way that happens here. `if: always()` is
   # load-bearing — without it a failed matrix skips this job, and a skipped check counts as
-  # passing. //meta/scripts:test_ci_enforcement_manifest keeps both.
+  # passing. //meta/scripts/enforcement:test_ci_enforcement_manifest keeps both.
   golangci-lint-all:
     name: golangci-lint (all modules)
     runs-on: ubuntu-latest
@@ -284,7 +284,7 @@ jobs:
         with:
           python-version-file: .python-version
       - if: ${{ !cancelled() }}
-        run: uv run --frozen python3 meta/scripts/check_composite_action_scripts.py
+        run: uv run --frozen python3 -m meta.scripts.tree_checks.check_composite_action_scripts
 
   # ty: Astral's static type checker. Config lives in `[tool.ty]` in
   # //:pyproject.toml — same single-source-of-truth posture as ruff. No
@@ -385,12 +385,11 @@ jobs:
       # tags. If we ever introduce platform-conditional code that needs per-target coverage
       # measurement, this job would become a matrix like build-and-test.
       #
-      # TEND(lang-expand): `bazel coverage //...` picks up every language whose rules emit
-      # coverage (rules_go does automatically; rules_python is wired via
-      # `configure_coverage_tool = True` on `python.toolchain` in MODULE.bazel). A new language's
-      # test rule kind fails the check step below until it is mapped in
-      # meta/scripts/coverage_report_check.py, which is when to confirm its ruleset is wired in —
-      # e.g. rules_java needs JaCoCo.
+      # TEND(lang-expand): `bazel coverage //...` picks up every language whose rules emit coverage
+      # (rules_go does automatically; rules_python is wired via `configure_coverage_tool = True` on
+      # `python.toolchain` in MODULE.bazel). A new language's test rule kind fails the check step
+      # below until it is mapped in meta/scripts/scan_completeness/coverage_report_check.py, which
+      # is when to confirm its ruleset is wired in — e.g. rules_java needs JaCoCo.
       - run: |
           read -ra flags <<< "${COVERAGE_BAZEL_FLAGS}"
           bazel coverage "${flags[@]}" //...
@@ -406,8 +405,8 @@ jobs:
           LCOV: ${{ steps.lcov.outputs.path }}
         run: |
           read -ra flags <<< "${COVERAGE_BAZEL_FLAGS}"
-          python3 meta/scripts/coverage_report_check.py "${LCOV}" --summary "${GITHUB_STEP_SUMMARY}" \
-            -- "${flags[@]}"
+          python3 -m meta.scripts.scan_completeness.coverage_report_check "${LCOV}" \
+            --summary "${GITHUB_STEP_SUMMARY}" -- "${flags[@]}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-lcov

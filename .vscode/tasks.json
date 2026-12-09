@@ -17,7 +17,8 @@
         "run",
         "--frozen",
         "python3",
-        "${workspaceFolder}/meta/scripts/check_modules.py"
+        "-m",
+        "meta.scripts.tree_checks.check_modules"
       ],
       "options": { "cwd": "${workspaceFolder}" },
       "presentation": {
@@ -46,7 +47,7 @@
       "label": "check: go work",
       "type": "shell",
       "command": "python3",
-      "args": ["${workspaceFolder}/meta/scripts/check_go_work.py"],
+      "args": ["-m", "meta.scripts.tree_checks.check_go_work"],
       "presentation": {
         "reveal": "silent",
         "panel": "dedicated",
@@ -73,7 +74,7 @@
       "label": "check: adr numbers",
       "type": "shell",
       "command": "python3",
-      "args": ["${workspaceFolder}/meta/scripts/check_adr_numbers.py"],
+      "args": ["-m", "meta.scripts.tree_checks.check_adr_numbers"],
       "presentation": {
         "reveal": "silent",
         "panel": "dedicated",
@@ -100,7 +101,7 @@
       "label": "check: python version",
       "type": "shell",
       "command": "python3",
-      "args": ["${workspaceFolder}/meta/scripts/check_python_version.py"],
+      "args": ["-m", "meta.scripts.tree_checks.check_python_version"],
       "presentation": {
         "reveal": "silent",
         "panel": "dedicated",

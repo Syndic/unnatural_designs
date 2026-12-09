@@ -1,0 +1,82 @@
+load("@rules_python//python:defs.bzl", "py_library", "py_test")
+load("@unnatural_designs_pypi//:requirements.bzl", "requirement")
+
+# Every module here, for //meta/scripts:test_callers to resolve a `-m` name against.
+filegroup(
+    name = "srcs",
+    srcs = glob(["*.py"]),
+    visibility = ["//meta/scripts:__subpackages__"],
+)
+
+py_library(
+    name = "workspace_lib",
+    srcs = ["workspace.py"],
+    visibility = ["//meta/scripts:__subpackages__"],
+)
+
+py_test(
+    name = "test_workspace",
+    size = "small",
+    srcs = ["test_workspace.py"],
+    main = "test_workspace.py",
+    deps = [":workspace_lib"],
+)
+
+py_library(
+    name = "shell_lib",
+    srcs = ["shell.py"],
+    visibility = ["//meta/scripts:__subpackages__"],
+)
+
+py_test(
+    name = "test_shell",
+    size = "small",
+    srcs = ["test_shell.py"],
+    main = "test_shell.py",
+    deps = [":shell_lib"],
+)
+
+# The repository root as a test sees it. Visible to the other two packages whose tests read files
+# by path; why it is never resolved is the module docstring.
+py_library(
+    name = "runfiles_root_lib",
+    srcs = ["runfiles_root.py"],
+    visibility = [
+        "//.devcontainer:__pkg__",
+        "//meta/devcontainer-base:__pkg__",
+        "//meta/scripts:__subpackages__",
+    ],
+)
+
+py_test(
+    name = "test_runfiles_root",
+    size = "small",
+    srcs = ["test_runfiles_root.py"],
+    main = "test_runfiles_root.py",
+    deps = [":runfiles_root_lib"],
+)
+
+# The one library here that needs a third-party dep. Kept separate from workspace_lib so the
+# four check scripts that never read a workflow — go_work, adr_numbers, secrets_dir, no_cgo —
+# stay dependency-free, along with the CI job each of them runs in.
+py_library(
+    name = "workflows_lib",
+    srcs = ["workflows.py"],
+    visibility = ["//meta/scripts:__subpackages__"],
+    deps = [requirement("pyyaml")],
+)
+
+py_test(
+    name = "test_workflows",
+    size = "small",
+    srcs = ["test_workflows.py"],
+    # Real workflow files: the parser has to be held against them, since a false positive
+    # there fails CI for everyone and no synthetic fixture would show it.
+    data = ["//:workflows"],
+    main = "test_workflows.py",
+    deps = [
+        ":runfiles_root_lib",
+        ":workflows_lib",
+        requirement("pyyaml"),
+    ],
+)

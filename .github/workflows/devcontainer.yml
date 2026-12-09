@@ -59,9 +59,10 @@ jobs:
           fi
           # Which paths feed which set — and why MODULE.bazel and .bazelversion are in the
           # base-image set, and what including them costs — is defined once in
-          # meta/scripts/path_classification_pattern_sets.py. `base` is a subset of `changed` by
-          # construction there, which is what the BASE_IMAGE override below depends on.
-          python3 meta/scripts/classify_changed_paths.py \
+          # meta/scripts/path_classification/path_classification_pattern_sets.py. `base` is a subset
+          # of `changed` by construction there, which is what the BASE_IMAGE override below depends
+          # on.
+          python3 -m meta.scripts.path_classification.classify_changed_paths \
             --base "$base" \
             --emit changed \
             --emit base
@@ -82,7 +83,7 @@ jobs:
             *) echo "::error::unexpected base classification '${BASE_EDITED}'"; exit 1 ;;
           esac
           rc=0
-          python3 meta/scripts/base_image_served.py || rc=$?
+          python3 -m meta.scripts.derived_files.base_image_served || rc=$?
           case "$rc" in
             0) echo "pin=published" >> "$GITHUB_OUTPUT" ;;
             3) echo "pin=unpublished" >> "$GITHUB_OUTPUT" ;;
@@ -164,10 +165,11 @@ jobs:
   # Unlike ci.yml's equivalent, `skipped` has to pass: that matrix runs only when the pin is not
   # the published image, so most PRs legitimately skip it. Only failure and cancellation are real.
   #
-  # That is why `changes` is a separate question rather than one more result to accept: a gate
-  # that *failed to evaluate* skips the matrix byte-identically to a gate that ran and said no.
-  # //meta/scripts:test_ci_enforcement_manifest keeps both questions asked, and
-  # //meta/scripts:test_devcontainer_required_checks keeps `changes` in `needs:` to be asked about.
+  # That is why `changes` is a separate question rather than one more result to accept: a gate that
+  # *failed to evaluate* skips the matrix byte-identically to a gate that ran and said no.
+  # //meta/scripts/enforcement:test_ci_enforcement_manifest keeps both questions asked, and
+  # //meta/scripts/enforcement:test_devcontainer_required_checks keeps `changes` in `needs:` to be
+  # asked about.
   base-image-all:
     name: Base image (all platforms)
     needs:
@@ -425,7 +427,7 @@ jobs:
           # Asked again rather than read from `changes`: re-running only this failed job reuses
           # that job's answer, so a publish that has since landed would stay red.
           rc=0
-          python3 meta/scripts/base_image_served.py || rc=$?
+          python3 -m meta.scripts.derived_files.base_image_served || rc=$?
           case "$rc" in
             0) echo "GHCR serves the base image this tree pins." ;;
             3)
@@ -504,7 +506,7 @@ jobs:
           for tag in "" ":latest" ":sha-${GITHUB_SHA}"; do
             for attempt in $(seq "$attempts"); do
               rc=0
-              python3 meta/scripts/base_image_served.py ${tag:+"$tag"} || rc=$?
+              python3 -m meta.scripts.derived_files.base_image_served ${tag:+"$tag"} || rc=$?
               # Only a not-served answer (3) is worth retrying; 0 is done, anything else is an
               # error in the helper. `||` rather than `&&`: a failing `&&` guard trips set -e.
               [ "$rc" -eq 3 ] || break

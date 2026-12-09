@@ -41,8 +41,8 @@ import unittest
 from pathlib import Path
 
 import yaml
-from meta.scripts.runfiles_root import RUNFILES_ROOT
-from meta.scripts.sync_base_image_pin import pinned_digest
+from meta.scripts.common.runfiles_root import RUNFILES_ROOT
+from meta.scripts.derived_files.sync_base_image_pin import pinned_digest
 
 _HERE = RUNFILES_ROOT / ".devcontainer"
 _DEVCONTAINER_JSON = _HERE / "devcontainer.json"

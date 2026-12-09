@@ -1,0 +1,109 @@
+load("@rules_python//python:defs.bzl", "py_binary", "py_library", "py_test")
+load("@unnatural_designs_pypi//:requirements.bzl", "requirement")
+
+# Every module here, for //meta/scripts:test_callers to resolve a `-m` name against.
+filegroup(
+    name = "srcs",
+    srcs = glob(["*.py"]),
+    visibility = ["//meta/scripts:__subpackages__"],
+)
+
+py_library(
+    name = "go_derived_files_lib",
+    srcs = ["go_derived_files.py"],
+    deps = ["//meta/scripts/common:workspace_lib"],
+)
+
+py_binary(
+    name = "go_derived_files",
+    srcs = ["go_derived_files.py"],
+    main = "go_derived_files.py",
+    deps = ["//meta/scripts/common:workspace_lib"],
+)
+
+py_test(
+    name = "test_go_derived_files",
+    size = "small",
+    srcs = ["test_go_derived_files.py"],
+    main = "test_go_derived_files.py",
+    deps = [":go_derived_files_lib"],
+)
+
+py_library(
+    name = "sync_base_image_pin_lib",
+    srcs = ["sync_base_image_pin.py"],
+    visibility = ["//visibility:public"],
+)
+
+py_test(
+    name = "test_sync_base_image_pin",
+    size = "small",
+    srcs = ["test_sync_base_image_pin.py"],
+    main = "test_sync_base_image_pin.py",
+    deps = [":sync_base_image_pin_lib"],
+)
+
+# pre-commit entry for `base-image-pin`. Gates on the same shared set the publish job uses, which
+# is why the hook carries no `files:` regex of its own.
+py_library(
+    name = "base_image_pin_hook_lib",
+    srcs = ["base_image_pin_hook.py"],
+    deps = [
+        ":sync_base_image_pin_lib",
+        "//meta/scripts/path_classification:path_classification_pattern_sets_lib",
+    ],
+)
+
+py_binary(
+    name = "base_image_pin_hook",
+    srcs = ["base_image_pin_hook.py"],
+    main = "base_image_pin_hook.py",
+    deps = [
+        ":sync_base_image_pin_lib",
+        "//meta/scripts/path_classification:path_classification_pattern_sets_lib",
+    ],
+)
+
+py_test(
+    name = "test_base_image_pin_hook",
+    size = "small",
+    srcs = ["test_base_image_pin_hook.py"],
+    main = "test_base_image_pin_hook.py",
+    deps = [":base_image_pin_hook_lib"],
+)
+
+py_library(
+    name = "base_image_served_lib",
+    srcs = ["base_image_served.py"],
+    deps = [":sync_base_image_pin_lib"],
+)
+
+py_test(
+    name = "test_base_image_served",
+    size = "small",
+    srcs = ["test_base_image_served.py"],
+    main = "test_base_image_served.py",
+    deps = [
+        ":base_image_served_lib",
+        ":sync_base_image_pin_lib",
+    ],
+)
+
+# How devcontainer.yml answers an unpublished base-image pin: a blocking base build, and a red
+# advisory check.
+py_test(
+    name = "test_devcontainer_base_choice",
+    size = "small",
+    srcs = ["test_devcontainer_base_choice.py"],
+    data = [
+        "base_image_served.py",
+        "sync_base_image_pin.py",
+        "//:.github/workflows/devcontainer.yml",
+    ],
+    main = "test_devcontainer_base_choice.py",
+    deps = [
+        "//meta/scripts/common:runfiles_root_lib",
+        "//meta/scripts/common:workflows_lib",
+        requirement("pyyaml"),
+    ],
+)

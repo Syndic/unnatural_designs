@@ -1,10 +1,10 @@
 # Go builds are pure; Python builds are not
 
 Go targets build with cgo disabled (`--@rules_go//go/config:pure` in `.bazelrc`), enforced by
-[`meta/scripts/check_no_cgo.py`](../../meta/scripts/check_no_cgo.py) as the `no-cgo-check` CI job.
-Python is deliberately held to no analogous policy: wheels with C extensions (`numpy`,
-`cryptography`, `pydantic`'s rust core) are allowed. Purity is enforced where it is cheap and buys a
-real property, and declined where it is neither.
+[`meta/scripts/tree_checks/check_no_cgo.py`](../../meta/scripts/tree_checks/check_no_cgo.py) as the
+`no-cgo-check` CI job. Python is deliberately held to no analogous policy: wheels with C extensions
+(`numpy`, `cryptography`, `pydantic`'s rust core) are allowed. Purity is enforced where it is cheap
+and buys a real property, and declined where it is neither.
 
 ## Considered options
 

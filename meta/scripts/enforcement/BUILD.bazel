@@ -1,0 +1,121 @@
+load("@rules_python//python:defs.bzl", "py_binary", "py_library", "py_test")
+load("@unnatural_designs_pypi//:requirements.bzl", "requirement")
+
+# Every module here, for //meta/scripts:test_callers to resolve a `-m` name against.
+filegroup(
+    name = "srcs",
+    srcs = glob(["*.py"]),
+    visibility = ["//meta/scripts:__subpackages__"],
+)
+
+# The enforcement manifest: every rule the repository enforces on `main`, plus what deliberately
+# gates nothing. A library because it has two consumers — the workflow guard below, which assumes
+# the claim, and check_repository_constraints, which asks GitHub whether it is true.
+py_library(
+    name = "ci_enforcement_manifest_lib",
+    srcs = ["ci_enforcement_manifest.py"],
+)
+
+# The one guard here whose verdict comes from outside the tree, so the one that cannot ride
+# `bazel test //...`: it reads the live rules. The library and binary split lets the test import
+# the comparison and the retry policy without either reaching the network.
+py_library(
+    name = "check_repository_constraints_lib",
+    srcs = ["check_repository_constraints.py"],
+    deps = [
+        ":ci_enforcement_manifest_lib",
+        "//meta/scripts/common:workspace_lib",
+    ],
+)
+
+py_binary(
+    name = "check_repository_constraints",
+    srcs = ["check_repository_constraints.py"],
+    main = "check_repository_constraints.py",
+    deps = [
+        ":ci_enforcement_manifest_lib",
+        "//meta/scripts/common:workspace_lib",
+    ],
+)
+
+py_test(
+    name = "test_check_repository_constraints",
+    size = "small",
+    srcs = ["test_check_repository_constraints.py"],
+    main = "test_check_repository_constraints.py",
+    deps = [
+        ":check_repository_constraints_lib",
+        ":ci_enforcement_manifest_lib",
+        "//meta/scripts/common:runfiles_root_lib",
+    ],
+)
+
+# `//:workflows` rather than a list of files, and the glob is load-bearing: this is the guard that
+# fails a job nobody classified, so a workflow it cannot see is one whose jobs it clears silently.
+# A curated `data` list would go stale exactly when a new workflow arrives, which is the moment the
+# guard exists for. README carries the not-required checks and the fan-in names in prose.
+py_test(
+    name = "test_ci_enforcement_manifest",
+    size = "small",
+    srcs = ["test_ci_enforcement_manifest.py"],
+    data = [
+        "//:README.md",
+        "//:workflows",
+    ],
+    main = "test_ci_enforcement_manifest.py",
+    deps = [
+        ":ci_enforcement_manifest_lib",
+        "//meta/scripts/common:runfiles_root_lib",
+        "//meta/scripts/common:workflows_lib",
+        requirement("pyyaml"),
+    ],
+)
+
+# Holds ci.yml's content checks behind its metadata checks, and behind nothing else; scheduling,
+# not enforcement.
+py_test(
+    name = "test_ci_metadata_gate",
+    size = "small",
+    srcs = ["test_ci_metadata_gate.py"],
+    data = ["//:.github/workflows/ci.yml"],
+    main = "test_ci_metadata_gate.py",
+    deps = [
+        "//meta/scripts/common:runfiles_root_lib",
+        "//meta/scripts/common:workflows_lib",
+        requirement("pyyaml"),
+    ],
+)
+
+# What devcontainer.yml's required checks depend on that the manifest test cannot see: which job is
+# the gate, and why `build-and-smoke-test` carries `!cancelled()` rather than `always()`.
+py_test(
+    name = "test_devcontainer_required_checks",
+    size = "small",
+    srcs = ["test_devcontainer_required_checks.py"],
+    data = ["//:.github/workflows/devcontainer.yml"],
+    main = "test_devcontainer_required_checks.py",
+    deps = [
+        "//meta/scripts/common:runfiles_root_lib",
+        "//meta/scripts/common:workflows_lib",
+        "//meta/scripts/path_classification:classify_changed_paths_lib",
+        requirement("pyyaml"),
+    ],
+)
+
+# Same shape as the workflow-reading tests above: the assertion is the whole gate. What every
+# required check needs is the manifest test's; this holds what is particular to the self-test.
+py_test(
+    name = "test_commit_file_via_app_selftest",
+    size = "small",
+    srcs = ["test_commit_file_via_app_selftest.py"],
+    # CLAUDE.md for the one copy of the check name the manifest test does not read.
+    data = [
+        "//:.claude/CLAUDE.md",
+        "//:.github/workflows/commit-file-via-app-selftest.yml",
+    ],
+    main = "test_commit_file_via_app_selftest.py",
+    deps = [
+        "//meta/scripts/common:runfiles_root_lib",
+        requirement("pyyaml"),
+    ],
+)

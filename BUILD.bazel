@@ -12,21 +12,22 @@ exports_files([
     ".github/workflows/devcontainer.yml",
     ".github/workflows/renovate-run-after-automerge.yml",
     ".github/workflows/security.yml",
-    # The canonical Python language level, read by //meta/scripts:test_check_python_version so
-    # its sweep over the repo's real YAML compares against the same value CI does.
+    # The canonical Python language level, read by
+    # //meta/scripts/tree_checks:test_check_python_version so its sweep over the repo's real YAML
+    # compares against the same value CI does.
     ".python-version",
-    # Renovate's config, read by //meta/scripts:test_renovate_grouping — one grouping rule is
-    # correct only while it sits after the catch-all, and a reorder breaks it with no error. Also
+    # Renovate's config, read by //meta/scripts/renovate:test_renovate_grouping — one grouping rule
+    # is correct only while it sits after the catch-all, and a reorder breaks it with no error. Also
     # by //.devcontainer:test_devcontainer_config, which checks its managers read every pin.
     "renovate.json",
-    # The generated lock file, read by //meta/scripts:test_semgrep_budget: Semgrep's
-    # per-rule budget was sized against this file's size, and it grows on ordinary
+    # The generated lock file, read by //meta/scripts/scan_completeness:test_semgrep_budget:
+    # Semgrep's per-rule budget was sized against this file's size, and it grows on ordinary
     # dependency additions with nobody watching it.
     "MODULE.bazel.lock",
 ])
 
-# Every workflow, as one dep: //meta/scripts:test_check_modules asserts the matrix-shape guard
-# finds nothing to flag in any of them, and a glob keeps a newly added workflow in that sweep
+# Every workflow, as one dep: //meta/scripts/tree_checks:test_check_modules asserts the matrix-shape
+# guard finds nothing to flag in any of them, and a glob keeps a newly added workflow in that sweep
 # without a BUILD edit — which is when a new matrix is most likely to arrive.
 filegroup(
     name = "workflows",
@@ -44,16 +45,17 @@ filegroup(
     visibility = ["//visibility:public"],
 )
 
-# Composite actions, kept separate from :workflows because they are a different file shape —
-# steps under `runs:` rather than under `jobs.*` — and only the guards that read steps want them.
-# //meta/scripts:test_check_python_version does: a `setup-python` step pins the language level
-# wherever it lives, so a guard that read only `.github/workflows/` would have a blind spot here.
+# Composite actions, kept separate from :workflows because they are a different file shape — steps
+# under `runs:` rather than under `jobs.*` — and only the guards that read steps want them.
+# //meta/scripts/tree_checks:test_check_python_version does: a `setup-python` step pins the language
+# level wherever it lives, so a guard that read only `.github/workflows/` would have a blind spot
+# here.
 filegroup(
     name = "composite_actions",
-    # Must stay as wide as `action_yaml_files()` in //meta/scripts:check_python_version, which
-    # takes any depth and either extension. A narrower glob here hides files from the sandboxed
-    # test while CI still reads them — green locally, red on the PR, and the non-vacuity guard
-    # keeps passing because some other action.yml is present.
+    # Must stay as wide as `action_yaml_files()` in //meta/scripts/tree_checks:check_python_version,
+    # which takes any depth and either extension. A narrower glob here hides files from the
+    # sandboxed test while CI still reads them — green locally, red on the PR, and the non-vacuity
+    # guard keeps passing because some other action.yml is present.
     srcs = glob(
         [
             ".github/actions/**/action.yaml",
@@ -65,10 +67,11 @@ filegroup(
 )
 
 # Same posture for prose that hand-copies something the tests can check it against: the hook table
-# against the config's ids (//meta/scripts:test_precommit_config), README against every required
-# check (//meta/scripts:test_ci_enforcement_manifest), and CLAUDE.md against two of the check names
-# it quotes, `CodeQL Analysis (all languages)` and `Action self-test`
-# (//meta/scripts:test_codeql_toolchain, :test_commit_file_via_app_selftest).
+# against the config's ids (//meta/scripts/tree_checks:test_precommit_config), README against every
+# required check (//meta/scripts/enforcement:test_ci_enforcement_manifest), and CLAUDE.md against
+# two of the check names it quotes, `CodeQL Analysis (all languages)` and `Action self-test`
+# (//meta/scripts/scan_completeness:test_codeql_toolchain,
+# //meta/scripts/enforcement:test_commit_file_via_app_selftest).
 exports_files([
     ".claude/CLAUDE.md",
     ".pre-commit-config.yaml",
@@ -76,8 +79,10 @@ exports_files([
 ])
 
 # Editor settings name extensions, and which list has to carry one depends on the settings
-# scope — see //.devcontainer:test_devcontainer_config.
+# scope — see //.devcontainer:test_devcontainer_config. Tasks run scripts, so
+# //meta/scripts:test_callers reads them as callers.
 exports_files([
     ".vscode/extensions.json",
     ".vscode/settings.json",
+    ".vscode/tasks.json",
 ])

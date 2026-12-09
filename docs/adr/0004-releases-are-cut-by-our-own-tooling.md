@@ -53,14 +53,14 @@ upstream's behaviour under it.
 ### Our own jobs — accepted
 
 The parts release-please would have supplied already have homes here: path-to-ware attribution is
-`meta/scripts/path_classification_pattern_sets.py`, and signed commits from an App are what
-`commit-file-via-app` does. What remains is the model itself, which is ours whichever tool hosts
-it.
+`meta/scripts/path_classification/path_classification_pattern_sets.py`, and signed commits from an
+App are what `commit-file-via-app` does. What remains is the model itself, which is ours whichever
+tool hosts it.
 
 ## Consequences
 
 - We maintain the release logic. Its decisions are pure functions so that they are tested without
-  a GitHub to talk to, in the shape `meta/scripts/renovate_manual_job.py` already uses.
+  a GitHub to talk to, in the shape `meta/scripts/renovate/renovate_manual_job.py` already uses.
 - One PR carries one level. A PR touching two wares bumps both by that level, so the error is
   always a bump too large, never one too small.
 - Renovate PRs need conventional titles, which a packageRule sets with `semanticCommitType` and
