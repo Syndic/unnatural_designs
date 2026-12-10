@@ -71,8 +71,8 @@ Whether the two halves agree only a built image can show, so the devcontainer sm
 
 **Feature pinning**: the `ghcr.io/devcontainers/features/*` references in
 [`devcontainer.json`](.devcontainer/devcontainer.json) are pinned to **full semver**
-(`features/go:1.3.4`), not the floating major tags (`:1`) the devcontainer templates emit, and carry
-no digests. Both are load-bearing and both have non-obvious reasons — see
+(`features/go:X.Y.Z`), not the floating major tags (`:1`) the devcontainer templates emit, and
+carry no digests. Both are load-bearing and both have non-obvious reasons — see
 [`.claude/CLAUDE.md`](.claude/CLAUDE.md), "plumbing and feature pins". The short version: exact
 tags are what make the features Renovate-visible, and that bump is what triggers the
 [`devcontainer-lock.json`](.devcontainer/devcontainer-lock.json) regeneration under

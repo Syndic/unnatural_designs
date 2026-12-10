@@ -59,21 +59,6 @@ Before declaring any task complete:
    comment pointing at the change. If the condition under a `blocked` issue's
    `## Trigger to revisit` heading has fired, say so on the issue rather than silently acting on it.
 
-## Comment style — keep it tight, trim what's oversized
-
-Default to short, single-sentence inline comments that name the non-obvious WHY at the line they
-describe. Don't write rationale-prose blocks inline; the home for architectural or cross-cutting
-rationale is this CLAUDE.md (see "Superseding CI runs" below as the model — overview here, terse
-pointers at the sites). When a fact spans repos rather than just files, the canonical home moves
-out to the shared artifact and this file becomes one of the pointers — see ".devcontainer plumbing
-and feature pins", whose prose lives in `meta/devcontainer-base/README.md` so `Syndic/.dotfiles`
-reads the same copy.
-
-When you touch a file whose existing comments feel oversized for the rent they pay, tightening them
-as part of the change is welcome and doesn't need a separate task. Leave the load-bearing facts;
-cut the prose around them. If you're unsure whether a comment is load-bearing, surface the proposed
-cut before applying it.
-
 ## Reminder tags — use only the documented set
 
 Reminder tags (`TODO`, `FIXME`, `HACK`, `NOTE`, `TEND(<task-type>)`) are a closed, greppable
@@ -115,11 +100,10 @@ one: it reads GHCR, and sits beside the probe whose answer the workflow's requir
 needs no schedule, since a publish can only fail on a push to `main` and the next PR or push runs
 the check.
 
-That axis is why `golangci-lint` moved out of Security in #18, and why `modules-check` later
-followed it out — a completeness gate over hand-listed matrices is a pure function of the tree, so
-its one run in `ci.yml` is the whole of it. Note `check_modules.py` globs *every* file in
-`.github/workflows/`, so that single run validates `security.yml`'s own `govulncheck` matrix and
-names it by path.
+By that axis `golangci-lint` and `modules-check` belong in `ci.yml`: a completeness gate over
+hand-listed matrices is a pure function of the tree, so its one run there is the whole of it. Note
+`check_modules.py` globs *every* file in `.github/workflows/`, so that single run validates
+`security.yml`'s own `govulncheck` matrix and names it by path.
 
 The temptation the split has to survive is a tree-only gate re-added to `security.yml` so that
 workflow's green is self-certifying. It buys nothing: on a PR both workflows run and `ci.yml` blocks
@@ -138,11 +122,8 @@ Two questions, deliberately decoupled:
 - **What runs when** is `needs:`. It expresses ordering only, and is chosen for cost and speed —
   no real work starts on a tree whose metadata is already known to be broken.
 
-#311 is where the two were separated: eight checks were binding only as a side effect of sitting in
-`build-and-test-per-target`'s `needs`, and three more — `pip-audit`, `shellcheck`, `ADR number
-uniqueness check` — were not binding at all. The original intent was to keep the ruleset as minimal
-as possible by not requiring checks that were required transitively through `needs` lists, but it
-was too easy for new checks to be declared without being added as a prereq to an actually required
+A ruleset that relies on checks being reachable through some required job's `needs` makes it easy
+to add a check that binds nothing: declaring it is not the same as making it a prereq of a required
 check.
 
 - **Name every check that must pass, including one something already `needs`.** The redundancy is
@@ -150,8 +131,7 @@ check.
   dependency graph, where reordering jobs moves it. Nothing here rewards a minimal list.
 - **Reordering is therefore free.** Unhooking a fast check from `needs` to parallelise it, or
   adding an edge to save a runner, is a scheduling change and never an enforcement change. That
-  freedom is what the split buys, and it is why #311 left every `needs` edge exactly as it was and
-  grew the ruleset instead.
+  freedom is what the split buys.
 - **`ci.yml` gates content checks on metadata checks, and on nothing else.** A *metadata* check
   verifies that the tree's declarations — manifests, lock files, workspace registration, layout —
   agree with each other and with whatever generates them, and never parses source. A *content*
@@ -191,10 +171,10 @@ check.
   and says so in its docstring.
 - **`meta/scripts/enforcement/ci_enforcement_manifest.py` records the list**, and
   `//meta/scripts/enforcement:test_ci_enforcement_manifest` fails when it finds a job that is in
-  neither of its two lists — so a job added here is no longer un-enforced by default and silently.
-  Two axes cross in that file and the lists divide on only one: *check vs. automated task* (side
-  effects) is vocabulary, while *blocking vs. not* is what the lists are. A matrix job is in neither
-  list, because a row-carrying check name is one no ruleset can hold; its status is derived from its
+  neither of its two lists — so a job added here cannot go un-enforced silently. Two axes cross in
+  that file and the lists divide on only one: *check vs. automated task* (side effects) is
+  vocabulary, while *blocking vs. not* is what the lists are. A matrix job is in neither list,
+  because a row-carrying check name is one no ruleset can hold; its status is derived from its
   fan-in.
 - **The manifest is a demand, and `Repository constraint enforcement manifest consistency check`
   is what holds the repository to it.** Every other guard here is tree-local and assumes the
@@ -282,9 +262,7 @@ from there:
   gap on the publish-without-repinning side — the extra members are exactly the paths only a human
   edit reaches, and the hook covers them. What the containment buys is the other direction: a path
   that re-derives the pin must also trigger a publish, or the bump writes a digest no job pushes.
-  The two used to be separate regexes plus two long comments asking a reader to keep them in step,
-  and they had already diverged on anchoring; `CHANGED` splats `BASE` splats `BAZEL` is what makes
-  them agree now.
+  `CHANGED` splats `BASE` splats `BAZEL`, so the containment holds by construction.
 - **A set covers the module that defines it, because a check's effective domain is part of its
   logic.** Dropping a pattern leaves the subject of the check untouched and changes the check's
   *answer*: the run that would have failed stands down instead, and the PR goes green having
@@ -301,9 +279,7 @@ from there:
 - **`//meta/scripts/path_classification:test_classify_changed_paths` deliberately does not test the
   sets.** It covers the classifier only — `TestSelect` reads `SETS` because resolving a caller's
   name against them is what `select` does, but asserts nothing about their contents.
-  `:test_path_classification_pattern_sets` covers the sets. The suites used to be one, reading
-  `--rule` arguments back out of the workflows to hold two copies together — a job that exists only
-  while there are two copies. What a workflow's `--emit` names is
+  `:test_path_classification_pattern_sets` covers the sets. What a workflow's `--emit` names is
   `:test_classify_changed_paths_callers`'s, which finds every caller by glob.
 
 ## Superseding CI runs
@@ -318,11 +294,10 @@ concurrency:
 ```
 
 - **PRs group by number**, so a fast-follow push cancels the previous run. The motivating case is a
-  Renovate PR: the helper's derived-files commit lands 33–151s after Renovate's push (median ~100s
-  over the 20 pushes to 2026-10-10), so the first devcontainer build spent ~5 of its ~5.5 minutes
-  building a tree — bumped manifest, un-regenerated lock — that never merges. Required status
-  checks are evaluated against the PR's head SHA, so cancelling a superseded SHA's run never
-  leaves a requirement unmet.
+  Renovate PR: the helper's derived-files commit lands a minute or two after Renovate's push
+  (timings in #351), so the first devcontainer build spent most of its run building a tree —
+  bumped manifest, un-regenerated lock — that never merges. Required status checks are evaluated
+  against the PR's head SHA, so cancelling a superseded SHA's run never leaves a requirement unmet.
 
   For the cheap jobs the supersession is a coin flip rather than a win: ci.yml concluded in
   80–106s over that window, which overlaps the helper's distribution almost entirely — 15 of the
@@ -383,15 +358,12 @@ configuration that runs CodeQL with no workflow file in the repo. Load-bearing f
   (README's "Dependency updates"), it guards the code running with `security-events: write` and
   `autobuild` over our source, and Renovate keeps it current in the routine batch.
 - **The bundle's Go extractor is built against a Go release, and can lag the one this repo
-  pins.** Since 2026-08-20 — #236 giving Go analysis a toolchain and #233 moving the pin to
-  1.27.0, 70 minutes apart — the autobuilder has logged `Autobuilder was built with go1.26.5,
-  environment has go1.27.0` and given up on five standard-library packages it could not
-  type-check: `internal/poll`, `math/rand/v2`, and the vendored `x/net/idna`,
-  `x/text/unicode/bidi` and `x/text/unicode/norm`. Those are I/O, network and text-normalisation
-  primitives, i.e. what taint tracking wants to follow, so the analysis covers less than it looks
-  like it does. It clears on GitHub's schedule for the same reason the previous bullet gives, and
-  `tools:` would pin an *older* extractor rather than a newer one. This repo's own Go code is
-  unaffected throughout — every non-test `.go` file extracts.
+  pins.** While it lags, the autobuilder logs `Autobuilder was built with go<old>, environment has
+  go<new>` and gives up on standard-library packages it cannot type-check — I/O, network and
+  text-normalisation primitives, i.e. what taint tracking wants to follow — so the analysis covers
+  less than it looks like it does (#276 has the Go 1.27.0 case). It clears on GitHub's schedule for
+  the same reason the previous bullet gives, and `tools:` would pin an *older* extractor rather
+  than a newer one. This repo's own Go code is unaffected — every non-test `.go` file extracts.
 - **`meta/scripts/scan_completeness/codeql_extraction_report.py` is what makes that legible**, run
   after `analyze` on every matrix row. The failures were not *unannotated*: the runner turns the
   extractor's `##[error]` lines into nine `failure`-level check-run annotations. They were
@@ -419,18 +391,17 @@ configuration that runs CodeQL with no workflow file in the repo. Load-bearing f
   `build-mode: none` offers the extractor every matching file, so nothing can be silently left
   out. The nine `_test.go` files here are unextracted on every run and raise no error at all,
   which is why extraction errors alone cannot answer "was all of it read".
-- **Extraction errors used to warn.** The reasoning was that this repo cannot hasten an upstream
-  fix, so a hard gate would hand the merge queue to GitHub's bundle release schedule from the next
-  Go bump onward. That trades the wrong way: a partly-extracted analysis is indistinguishable from a
-  clean one, so it is worse than a clean failure — a security control failing open. What makes
-  failing affordable is removing the cause rather than tolerating it: `renovate.json` groups Go
+- **Extraction errors fail the job, not warn.** A partly-extracted analysis is indistinguishable
+  from a clean one, so a warning would be a security control failing open. The cost — this repo
+  cannot hasten an upstream fix, so a hard gate ties merges to GitHub's bundle release schedule —
+  is contained by removing the cause rather than tolerating it: `renovate.json` groups Go
   **minor** bumps into their own `go-minor` PR (after the `all-minor-patch` catch-all, since later
   matching rules win; `//meta/scripts/renovate:test_renovate_grouping` holds the order), so a Go
   release that outruns the extractor is blocked in its own PR instead of degrading main. Go *patch*
   bumps stay in the batch — the language-version gate the extractor trips on moves on minors —
   though a patch touching stdlib internals could in principle trip it too, which the same failure
-  now catches. Measured lag from a Go minor's tag to the CodeQL release supporting it: 5.8 days
-  (1.25.0), 9.6 days (1.26.0), 6.6 days (1.27.0), plus GitHub's own rollout to runners on top.
+  now catches. The lag from a Go minor's tag to the CodeQL release supporting it has run about a
+  week to ten days, plus GitHub's rollout to runners (#276 has the measurements).
 - **Two feature overrides are pinned on the job, and they are load-bearing.**
   `CODEQL_ACTION_OVERLAY_ANALYSIS: "false"` and `CODEQL_ACTION_EXPORT_DIAGNOSTICS: "true"`. Both are
   CodeQL Action *features*, whose `envVar` takes precedence over GitHub's feature-flag API, so each
@@ -551,19 +522,12 @@ production. Every human merge since #223 has produced a `skipped` run, but no Re
 ever reached this workflow, because #221 predates it and #226 landed before another could happen.
 Tracked in #286.
 
-The observations behind the missing job, from the Mend job log (developer.mend.io) and the repo's
-own event history:
-
-- Every push to `main` by a human that left a Renovate branch behind was followed by a
-  `requested` job within 0.4–5 minutes. The one push authored by `renovate[bot]` (PR #221,
-  2026-07-31 08:32:28Z) produced **no job at all**; PR #216 was rebased 6h25m later by a job whose
-  `Reason` was blank, i.e. the schedule.
-- Not a rate limit: eleven human merges landed *closer* behind a previous run than that one did
-  (one at 0.0 minutes) and still triggered within ~1 minute.
-- Whatever suppresses it is on Mend's side, not GitHub's: GitHub delivers an app the events its
-  own actions cause, so the event was sent and not acted on.
-- Schedule-only cadence measured over 73 intervals: **median 6.7 h** (Mend documents 4 h for the
-  Community tier). That is the window a stale PR stays unmergeable.
+The observations behind the missing job are recorded in #223, from the Mend job log and the repo's
+event history. Every human push that left a Renovate branch behind got a `requested` job within
+minutes; the one push by `renovate[bot]` got **no job at all**, and the branch waited for the
+schedule. It was not a rate limit, and GitHub delivers an app the events its own actions cause, so
+the suppression is on Mend's side. The schedule-only cadence has a **median of 6.7 h** (Mend
+documents 4 h for the Community tier) — the window a stale PR stays unmergeable.
 
 The *mechanism* is inference, not measurement: sender-based filtering is the natural explanation
 (Renovate pushes to its own branches constantly, so a handler that didn't ignore itself would loop),
@@ -617,10 +581,9 @@ was broken, which is the thing being guarded against.
 **It waits to be answered rather than stopping at the write.** Ticking the box only proves we can
 edit an issue; the assumption the design rests on is that Mend *acts* on our sender, and the only
 observable for that is Renovate clearing the box on the run it starts. The job polls for it, and
-fails if it never comes. Timing is measured, not guessed: ~37 s on 2026-08-01, and ~37 s again on
-2026-08-28 — the second with no open Renovate PRs at all, which is what establishes that Renovate
-still rewrites the dashboard when it has nothing else to do. The ten-minute timeout is a wide
-margin over both.
+fails if it never comes. Renovate cleared the box in under a minute in both measured runs (#287,
+#289), one of them with no open Renovate PRs at all, which establishes that it still rewrites the
+dashboard when it has nothing else to do. The ten-minute timeout is a wide margin.
 
 **A box already ticked when the probe wakes is waited out, not failed.** Someone ticking it by hand
 a minute before the cron is a working system, and reporting a failure there would be a false alarm
@@ -689,14 +652,13 @@ newest release.
 
 Two conventions make that work, and both are load-bearing:
 
-- **Feature references are pinned to full semver** (`features/go:1.3.4`), not the floating major
+- **Feature references are pinned to full semver** (`features/go:X.Y.Z`), not the floating major
   tags (`:1`) the devcontainer templates emit. Renovate's `devcontainer` manager tracks features as
   `docker` deps, so an exact tag is a version it can bump — and that bump is the event the derived
   file regenerates from. Under a floating `:1` there is nothing for Renovate to propose, no PR, and
-  therefore no trigger; the lock then drifts with nothing to notice. It did: it sat two features
-  behind (common-utils 2.5.8→2.5.9, git 1.3.5→1.3.8) for as long as nobody thought to look.
+  therefore no trigger; the lock then drifts with nothing to notice.
 - **Digests are not pinned in the reference.** The devcontainer spec supports `@sha256:` on `image`
-  but not on features. Renovate's `pinDigests` output — `features/go:1.3.4@sha256:…` — makes the
+  but not on features. Renovate's `pinDigests` output — `features/go:X.Y.Z@sha256:…` — makes the
   CLI **silently drop the feature**: no error, it simply stops being installed. (The tagless
   `features/go@sha256:…` form does resolve, but carries no version for Renovate to compare, so it
   would be pinned forever and invisible.) `renovate.json` therefore sets `pinDigests: false` for the
@@ -726,10 +688,9 @@ cache **root** rather than at a per-tool directory:
 
 **A mount too narrow loses caches silently.** It only persists the tools someone remembered to
 enumerate, and nothing fails when one is missed — the container just rebuilds that cache every
-time, which reads as "devcontainers are slow" rather than as a bug. That had already happened:
-the mount was `~/.cache/bazel`, so its four siblings — `go-build` (1.9G), `bazelisk` (61M),
-`pre-commit` (13M), `uv` — were rebuilt on every recreate. Narrow mounts also break outright
-when the omitted sibling is not optional: mounting `/go/pkg/mod` rather than `/go/pkg` leaves
+time, which reads as "devcontainers are slow" rather than as a bug (#234 has the caches that went
+unpersisted). Narrow mounts also break outright when the omitted sibling is not optional: mounting
+`/go/pkg/mod` rather than `/go/pkg` leaves
 the checksum-db cache (`/go/pkg/sumdb`) out, and Docker creates the `/go/pkg` mountpoint parent
 root-owned, so the first `go install` fails on `open /go/pkg/sumdb/…: no such file or
 directory`.
