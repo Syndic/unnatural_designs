@@ -60,9 +60,9 @@ initialize_is_docker_desktop() {
 }
 
 # Make known_hosts file $1 exist, so the bind has a real target. Creating it empty is what ssh
-# itself does on first use. A directory created here gets 0700, as ssh would give a `~/.ssh` it
-# made, and ssh refuses a UserKnownHostsFile in a group- or world-writable one. An existing
-# directory keeps its mode: it may be $HOME, or shared or synced, and its mode is the user's.
+# itself does on first use. A directory created here gets 0700, the mode ssh gives a `~/.ssh` it
+# creates. An existing directory keeps its mode, as ssh leaves it: it may be $HOME, or shared or
+# synced, and its mode is the user's.
 initialize_ensure_known_hosts() {
   local dir
   dir="$(dirname "$1")"

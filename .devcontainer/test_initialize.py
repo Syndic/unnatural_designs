@@ -124,7 +124,7 @@ class TestKnownHostsTarget(unittest.TestCase):
         return stat.S_IMODE(path.stat().st_mode)
 
     def test_created_directory_is_0700_whatever_the_umask(self):
-        # ssh refuses a UserKnownHostsFile in a group- or world-writable directory.
+        # The mode ssh gives a ~/.ssh it creates, so the default layout looks as ssh would make it.
         for umask in ("000", "022", "077"):
             with self.subTest(umask=umask):
                 khdir = self.root / f"umask{umask}" / ".ssh"
