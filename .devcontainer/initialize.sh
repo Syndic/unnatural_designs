@@ -11,8 +11,8 @@ set -euo pipefail
 # never go stale and concurrent worktrees don't collide. Full rationale lives in
 # "What the plumbing solves" in meta/devcontainer-base/README.md.
 #
-# The `initialize_*` functions are pure, split out so test_initialize.py can source this
-# file and exercise them without touching host state.
+# The `initialize_*` functions take everything they act on as arguments, so test_initialize.py
+# can source this file and exercise them on values and paths of its own, never the host's.
 
 # /etc/localtime's symlink target -> IANA zone name, or empty if it isn't a zoneinfo link.
 initialize_zone_from_link() {
@@ -57,6 +57,20 @@ initialize_first_abs_path() {
 # pipefail `grep -q` exiting at the first match can SIGPIPE the writer and fail a true match.
 initialize_is_docker_desktop() {
   grep -q "Docker Desktop" <<<"$1"
+}
+
+# Make known_hosts file $1 exist, so the bind has a real target. Creating it empty is what ssh
+# itself does on first use. A directory created here gets 0700, as ssh would give a `~/.ssh` it
+# made, and ssh refuses a UserKnownHostsFile in a group- or world-writable one. An existing
+# directory keeps its mode: it may be $HOME, or shared or synced, and its mode is the user's.
+initialize_ensure_known_hosts() {
+  local dir
+  dir="$(dirname "$1")"
+  if [ ! -d "$dir" ]; then
+    mkdir -p "$dir"
+    chmod 700 "$dir"
+  fi
+  : >>"$1"
 }
 
 # Sourcing (the tests) stops here; only direct execution runs the imperative body below.
@@ -130,11 +144,7 @@ fi
 khfile="$(initialize_first_abs_path \
   "$(ssh -G github.com 2>/dev/null | sed -n 's/^userknownhostsfile //p')")"
 [ -n "$khfile" ] || khfile="$HOME/.ssh/known_hosts"
-# The bind needs a real target. Creating an empty known_hosts is benign — ssh would do it
-# itself on first use — and it's required for the write-back to have somewhere to land.
-mkdir -p "$(dirname "$khfile")"
-chmod 700 "$(dirname "$khfile")" 2>/dev/null || true
-: >>"$khfile"
+initialize_ensure_known_hosts "$khfile"
 ln -sfn "$khfile" "$khlink"
 
 # allowed_signers: link to whatever `gpg.ssh.allowedSignersFile` names, so the setting stays

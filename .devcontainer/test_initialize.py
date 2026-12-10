@@ -1,15 +1,18 @@
 """Tests for this repo's devcontainer host stub (`initialize.sh`).
 
 The stub's job is to *present* host state in the shape the shared plumbing consumes — it does
-not constrain where the host keeps anything. Its discovery and sanitising steps are factored
-into pure `initialize_*` functions so they can be exercised here without touching host state:
-each test sources the script, whose imperative body is guarded on `BASH_SOURCE == $0`.
+not constrain where the host keeps anything. Its decisions are factored into `initialize_*`
+functions that take everything they act on as arguments, so they can be exercised here on values
+and scratch paths rather than host state: each test sources the script, whose imperative body is
+guarded on `BASH_SOURCE == $0`.
 
 The shared library these values are handed to is tested in meta/devcontainer-base/.
 """
 
+import stat
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -88,6 +91,64 @@ class TestKnownHostsDiscovery(unittest.TestCase):
         self.assertEqual(
             self._first("/home/u/../u/.ssh/known_hosts"), "/home/u/../u/.ssh/known_hosts"
         )
+
+
+class TestKnownHostsTarget(unittest.TestCase):
+    """Gives the bind a real target without changing the mode of a directory the user owns."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+
+    def _ensure(self, khfile: Path, umask: str = "022") -> None:
+        # The umask is the caller's: a created directory's mode must not depend on it.
+        result = subprocess.run(
+            [
+                "bash",
+                "-c",
+                f"umask {umask}; {_SOURCE_AND_CALL}",
+                "_",
+                str(_INITIALIZE_SH),
+                "initialize_ensure_known_hosts",
+                str(khfile),
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    @staticmethod
+    def _mode(path: Path) -> int:
+        return stat.S_IMODE(path.stat().st_mode)
+
+    def test_created_directory_is_0700_whatever_the_umask(self):
+        # ssh refuses a UserKnownHostsFile in a group- or world-writable directory.
+        for umask in ("000", "022", "077"):
+            with self.subTest(umask=umask):
+                khdir = self.root / f"umask{umask}" / ".ssh"
+                self._ensure(khdir / "known_hosts", umask)
+                self.assertEqual(self._mode(khdir), 0o700)
+                self.assertEqual((khdir / "known_hosts").read_text(), "")
+
+    def test_existing_directory_keeps_its_mode(self):
+        # `UserKnownHostsFile ~/known_hosts` puts $HOME here; a shared or synced directory, or a
+        # ~/.ssh deliberately at 0750, must not be tightened behind the user's back.
+        for mode in (0o755, 0o750, 0o711):
+            with self.subTest(mode=oct(mode)):
+                khdir = self.root / f"existing{mode:o}"
+                khdir.mkdir()
+                khdir.chmod(mode)
+                self._ensure(khdir / "known_hosts")
+                self.assertEqual(self._mode(khdir), mode)
+                self.assertTrue((khdir / "known_hosts").is_file())
+
+    def test_existing_file_is_left_intact(self):
+        khfile = self.root / "known_hosts"
+        khfile.write_text("github.com ssh-ed25519 AAAA\n")
+        self._ensure(khfile)
+        self.assertEqual(khfile.read_text(), "github.com ssh-ed25519 AAAA\n")
 
 
 class TestTimezoneDiscovery(unittest.TestCase):
