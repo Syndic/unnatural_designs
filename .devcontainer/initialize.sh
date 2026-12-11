@@ -60,9 +60,10 @@ initialize_is_docker_desktop() {
 }
 
 # Make known_hosts file $1 exist, so the bind has a real target. Creating it empty is what ssh
-# itself does on first use. A directory created here gets 0700, the mode ssh gives a `~/.ssh` it
-# creates. An existing directory keeps its mode, as ssh leaves it: it may be $HOME, or shared or
-# synced, and its mode is the user's.
+# itself does on first use. If the directory holding the file is created here, it gets 0700, the
+# mode ssh gives a `~/.ssh` it creates; any parents created on the way get the umask's mode. An
+# existing directory keeps its mode, as ssh leaves it: it may be $HOME, or shared or synced, and
+# its mode is the user's.
 initialize_ensure_known_hosts() {
   # -m reaches only the last directory, and only if -p creates it: an existing one keeps its mode
   # (`install -d -m 700` would chmod it). That is what SC2174 warns about, and what this wants.
