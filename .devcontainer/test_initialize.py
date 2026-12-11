@@ -22,10 +22,13 @@ _SOURCE_AND_CALL = 'set -euo pipefail; source "$1"; shift; "$@"'
 _SOURCE_ONLY = 'set -euo pipefail; source "$1"'
 
 
-def _sh(func: str, *args: str) -> str:
-    """Call one shell function and return its stdout, minus the trailing newline."""
+def _sh(func: str, *args: str, prelude: str = "") -> str:
+    """Call one shell function and return its stdout, minus the trailing newline.
+
+    `prelude` is shell run before the script is sourced, e.g. to set the caller's umask.
+    """
     result = subprocess.run(
-        ["bash", "-c", _SOURCE_AND_CALL, "_", str(_INITIALIZE_SH), func, *args],
+        ["bash", "-c", prelude + _SOURCE_AND_CALL, "_", str(_INITIALIZE_SH), func, *args],
         capture_output=True,
         text=True,
         check=False,
@@ -103,28 +106,13 @@ class TestKnownHostsTarget(unittest.TestCase):
 
     def _ensure(self, khfile: Path, umask: str = "022") -> None:
         # The umask is the caller's: a created directory's mode must not depend on it.
-        result = subprocess.run(
-            [
-                "bash",
-                "-c",
-                f"umask {umask}; {_SOURCE_AND_CALL}",
-                "_",
-                str(_INITIALIZE_SH),
-                "initialize_ensure_known_hosts",
-                str(khfile),
-            ],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        self.assertEqual(result.returncode, 0, result.stderr)
+        _sh("initialize_ensure_known_hosts", str(khfile), prelude=f"umask {umask}; ")
 
     @staticmethod
     def _mode(path: Path) -> int:
         return stat.S_IMODE(path.stat().st_mode)
 
     def test_created_directory_is_0700_whatever_the_umask(self):
-        # The mode ssh gives a ~/.ssh it creates, so the default layout looks as ssh would make it.
         for umask in ("000", "022", "077"):
             with self.subTest(umask=umask):
                 khdir = self.root / f"umask{umask}" / ".ssh"

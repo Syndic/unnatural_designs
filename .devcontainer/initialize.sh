@@ -64,12 +64,10 @@ initialize_is_docker_desktop() {
 # creates. An existing directory keeps its mode, as ssh leaves it: it may be $HOME, or shared or
 # synced, and its mode is the user's.
 initialize_ensure_known_hosts() {
-  local dir
-  dir="$(dirname "$1")"
-  if [ ! -d "$dir" ]; then
-    mkdir -p "$dir"
-    chmod 700 "$dir"
-  fi
+  # -m reaches only the last directory, and only if -p creates it: an existing one keeps its mode
+  # (`install -d -m 700` would chmod it). That is what SC2174 warns about, and what this wants.
+  # shellcheck disable=SC2174
+  mkdir -p -m 700 "$(dirname "$1")"
   : >>"$1"
 }
 
