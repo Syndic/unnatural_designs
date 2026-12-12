@@ -12,7 +12,7 @@ FROM ${BASE_IMAGE}
 # the `uv tool install` layers below can build on it.
 # Pinned by tag and index digest, both moved by Renovate's docker manager; see README's
 # "Image references".
-COPY --from=ghcr.io/astral-sh/uv:0.13.13@sha256:b22461f453ec935bce4a4c3f81f6a0b108868936a28d19ba268187a561bb27af /uv /uvx /usr/local/bin/
+COPY --from=ghcr.io/astral-sh/uv:0.13.15@sha256:9e1afff0fa28872489c48436636abdb8b81f1a7cb4ad2052e73cb28b834f0027 /uv /uvx /usr/local/bin/
 
 # ruff: format + lint. Installed via `uv tool install` so the binary lives in
 # /usr/local/bin and `ruff` is on PATH for the pre-commit hooks and the VS Code
@@ -21,12 +21,12 @@ COPY --from=ghcr.io/astral-sh/uv:0.13.13@sha256:b22461f453ec935bce4a4c3f81f6a0b1
 # /root (mode 700) and the vscode user could not follow the bin/ symlink.
 # Renovate's regex manager tracks RUFF_VERSION via the comment above the ARG.
 # renovate: datasource=pypi depName=ruff
-ARG RUFF_VERSION=0.17.6
+ARG RUFF_VERSION=0.17.7
 # ty: static type checker. Same `uv tool install` pattern as ruff so the
 # binary lands on PATH for CI, pre-commit, and the `astral-sh.ty` editor
 # extension. UV_TOOL_{BIN_DIR,DIR} are shared across all uv tool installs.
 # renovate: datasource=pypi depName=ty
-ARG TY_VERSION=1.3.0
+ARG TY_VERSION=1.4.0
 # pre-commit: the hook runner. Installed via `uv tool install` (not pip) so
 # we have a single Python package manager in the devcontainer; the binary
 # lands at /usr/local/bin/pre-commit, so post-create.sh and any contributor
@@ -104,11 +104,11 @@ RUN ARCH="$(dpkg --print-architecture)" \
     && ln -s /usr/local/bin/bazel /usr/local/bin/bazelisk
 
 # renovate: datasource=github-releases depName=bazelbuild/buildtools
-ARG BUILDIFIER_VERSION=v10.2.0
-# renovate: datasource=github-release-attachments depName=bazelbuild/buildtools digestVersion=v10.2.0
-ARG BUILDIFIER_SHA512_AMD64=964814b62342dae4bb8fc3dfeac3e4d8bbd9052bd466096b6125ac4f3da89fb08a32ebcb2066e1a938515fbae012ef60f97c60e5822c381fb50f04ae34781469
-# renovate: datasource=github-release-attachments depName=bazelbuild/buildtools digestVersion=v10.2.0
-ARG BUILDIFIER_SHA512_ARM64=a12ffe22538c3e2874326dd38fd6037c1901dbd5eccaf1ba965ec50bb68024c9ea54762f4c6734cf12780584ebee9409bbfe898bc51bfffe5b46ca22fb16cd31
+ARG BUILDIFIER_VERSION=v10.3.0
+# renovate: datasource=github-release-attachments depName=bazelbuild/buildtools digestVersion=v10.3.0
+ARG BUILDIFIER_SHA512_AMD64=506e96773ea60173fccbe0c534f00a5dcd25a1dcf09d0bbc69c08909d6d29addbb1a5def54d9ace4adf557af2f60247e201513871c6befe5c5245ce0f0efe6cc
+# renovate: datasource=github-release-attachments depName=bazelbuild/buildtools digestVersion=v10.3.0
+ARG BUILDIFIER_SHA512_ARM64=52428d0cc9e5e1708d399050cc74b766443c279cc64e75a76b57593f31d650962297b4643ae2f282240051916eada5924cf55f1c690a8b9189994053a8f1dcf7
 RUN ARCH="$(dpkg --print-architecture)" \
     && case "${ARCH}" in \
         amd64) SHA512="${BUILDIFIER_SHA512_AMD64}" ;; \
