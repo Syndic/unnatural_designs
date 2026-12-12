@@ -271,7 +271,8 @@ two bind mounts and three scripted steps:
   unknown-but-legitimate host would have to be re-accepted in every container forever. The target
   is discovered from `ssh -G` (`UserKnownHostsFile`, first entry — the only one ssh appends to),
   falling back to `~/.ssh/known_hosts`. An empty target is created if absent, which ssh would do
-  itself.
+  itself. If the directory holding that file has to be created, it gets mode 700; an existing
+  one keeps its mode.
 - **`~/.ssh/allowed_signers`** — the trust set `git verify-commit` checks a signature against,
   bound the same way from `.host-allowed-signers` but **read-only**: nothing should ever write the
   trust set. Git reads it only for verification, never for signing, which is why commits signed
