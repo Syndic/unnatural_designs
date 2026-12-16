@@ -12,7 +12,7 @@ FROM ${BASE_IMAGE}
 # the `uv tool install` layers below can build on it.
 # Pinned by tag and index digest, both moved by Renovate's docker manager; see README's
 # "Image references".
-COPY --from=ghcr.io/astral-sh/uv:0.13.13@sha256:b22461f453ec935bce4a4c3f81f6a0b108868936a28d19ba268187a561bb27af /uv /uvx /usr/local/bin/
+COPY --from=ghcr.io/astral-sh/uv:0.13.16@sha256:492bbd8e3e2c99944a4c1d7b27710e89394d969552b744997797029223094c09 /uv /uvx /usr/local/bin/
 
 # ruff: format + lint. Installed via `uv tool install` so the binary lives in
 # /usr/local/bin and `ruff` is on PATH for the pre-commit hooks and the VS Code
@@ -21,12 +21,12 @@ COPY --from=ghcr.io/astral-sh/uv:0.13.13@sha256:b22461f453ec935bce4a4c3f81f6a0b1
 # /root (mode 700) and the vscode user could not follow the bin/ symlink.
 # Renovate's regex manager tracks RUFF_VERSION via the comment above the ARG.
 # renovate: datasource=pypi depName=ruff
-ARG RUFF_VERSION=0.17.6
+ARG RUFF_VERSION=0.17.7
 # ty: static type checker. Same `uv tool install` pattern as ruff so the
 # binary lands on PATH for CI, pre-commit, and the `astral-sh.ty` editor
 # extension. UV_TOOL_{BIN_DIR,DIR} are shared across all uv tool installs.
 # renovate: datasource=pypi depName=ty
-ARG TY_VERSION=1.3.0
+ARG TY_VERSION=1.4.0
 # pre-commit: the hook runner. Installed via `uv tool install` (not pip) so
 # we have a single Python package manager in the devcontainer; the binary
 # lands at /usr/local/bin/pre-commit, so post-create.sh and any contributor
@@ -104,11 +104,11 @@ RUN ARCH="$(dpkg --print-architecture)" \
     && ln -s /usr/local/bin/bazel /usr/local/bin/bazelisk
 
 # renovate: datasource=github-releases depName=bazelbuild/buildtools
-ARG BUILDIFIER_VERSION=v10.2.0
-# renovate: datasource=github-release-attachments depName=bazelbuild/buildtools digestVersion=v10.2.0
-ARG BUILDIFIER_SHA512_AMD64=964814b62342dae4bb8fc3dfeac3e4d8bbd9052bd466096b6125ac4f3da89fb08a32ebcb2066e1a938515fbae012ef60f97c60e5822c381fb50f04ae34781469
-# renovate: datasource=github-release-attachments depName=bazelbuild/buildtools digestVersion=v10.2.0
-ARG BUILDIFIER_SHA512_ARM64=a12ffe22538c3e2874326dd38fd6037c1901dbd5eccaf1ba965ec50bb68024c9ea54762f4c6734cf12780584ebee9409bbfe898bc51bfffe5b46ca22fb16cd31
+ARG BUILDIFIER_VERSION=v10.3.0
+# renovate: datasource=github-release-attachments depName=bazelbuild/buildtools digestVersion=v10.3.0
+ARG BUILDIFIER_SHA512_AMD64=506e96773ea60173fccbe0c534f00a5dcd25a1dcf09d0bbc69c08909d6d29addbb1a5def54d9ace4adf557af2f60247e201513871c6befe5c5245ce0f0efe6cc
+# renovate: datasource=github-release-attachments depName=bazelbuild/buildtools digestVersion=v10.3.0
+ARG BUILDIFIER_SHA512_ARM64=52428d0cc9e5e1708d399050cc74b766443c279cc64e75a76b57593f31d650962297b4643ae2f282240051916eada5924cf55f1c690a8b9189994053a8f1dcf7
 RUN ARCH="$(dpkg --print-architecture)" \
     && case "${ARCH}" in \
         amd64) SHA512="${BUILDIFIER_SHA512_AMD64}" ;; \
@@ -170,11 +170,11 @@ RUN ARCH="$(dpkg --print-architecture)" \
 
 # mikefarah/yq, the Go one — not the Debian `yq` package, which is a jq wrapper with other syntax.
 # renovate: datasource=github-releases depName=mikefarah/yq
-ARG YQ_VERSION=v4.54.3
-# renovate: datasource=github-release-attachments depName=mikefarah/yq digestVersion=v4.54.3
-ARG YQ_SHA512_AMD64=878ae8d298d3e1159b9272a093618f4aee78fa118b2d4c2947c90e54f80defda9914e7a42ce5465af523d704b15aeaef9b36b88347bc65d21c13ad6339bf54b7
-# renovate: datasource=github-release-attachments depName=mikefarah/yq digestVersion=v4.54.3
-ARG YQ_SHA512_ARM64=a5d57aeccf68f5c53e55b2522aefd65cb88567e3f0d5670150f98a34bb76b1bb0fc9fb71cef025d1ecab2d9b155ac318154a73eb82a7b62bbe98f839fd940894
+ARG YQ_VERSION=v4.55.1
+# renovate: datasource=github-release-attachments depName=mikefarah/yq digestVersion=v4.55.1
+ARG YQ_SHA512_AMD64=575a6ecf89867ec26af3b9da1477f559e2c7fa5254e53a9d39e98847cb63d8c36b5ecd1ce1bcdfde4d4f211361132df8d9054b041881298b66d384d917e75366
+# renovate: datasource=github-release-attachments depName=mikefarah/yq digestVersion=v4.55.1
+ARG YQ_SHA512_ARM64=56149ae6eddcfa8b7c51d07cbe25f4b6bcff5d1d79e8a7ffadc28a0e2b4df0ef01f5c9e896180a7fb7c8bc456c59e4077469249e73c905b5eabf34d9f82e3561
 RUN ARCH="$(dpkg --print-architecture)" \
     && case "${ARCH}" in \
         amd64) SHA512="${YQ_SHA512_AMD64}" ;; \

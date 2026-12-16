@@ -44,7 +44,7 @@ go install "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@${GOLANGCI_LI
 
 # Install gopls (Go language server) for hover, jump-to-definition, refactor.
 # renovate: datasource=go depName=golang.org/x/tools/gopls
-GOPLS_VERSION=v0.24.0
+GOPLS_VERSION=v0.25.0
 go install "golang.org/x/tools/gopls@${GOPLS_VERSION}"
 
 # Install delve (Go debugger) — wires up the VS Code "Run & Debug" pane.
@@ -69,7 +69,7 @@ go install "github.com/josharian/impl@${IMPL_VERSION}"
 
 # Install gremlins — Go mutation testing.
 # renovate: datasource=go depName=github.com/go-gremlins/gremlins
-GREMLINS_VERSION=v0.8.0
+GREMLINS_VERSION=v0.9.1
 go install "github.com/go-gremlins/gremlins/cmd/gremlins@${GREMLINS_VERSION}"
 
 # Wire up the pre-commit hooks. pre-commit itself is installed at image build
