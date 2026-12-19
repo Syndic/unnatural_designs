@@ -17,6 +17,15 @@ in their own sense, since each context's vocabulary is its own.
 
 ## Contexts
 
+- **Infrastructure** — `infra/` ([`CONTEXT.md`](infra/CONTEXT.md))
+
+  The homelab's two Kubernetes clusters — a dev cluster and a prod cluster — on diskless Raspberry
+  Pi CM5 nodes that boot from, and store their data on, the NAS.
+
+  **Built:** nothing yet; `infra/BUILD.bazel` is still a placeholder. The context is registered
+  ahead of its code because its vocabulary was settled while charting the cluster build, and the
+  tickets that build it use those terms from the start.
+
 - **Network infrastructure maintenance** — `tools/network_infrastructure_maintenance/`
   _(`CONTEXT.md` not yet written)_
 
@@ -51,10 +60,13 @@ in their own sense, since each context's vocabulary is its own.
   repository itself — its files, its lockfiles, its container — and shares no domain
   language with what the code inside those contexts is about. A change in one is not expected to
   move the vocabulary of the other.
+- **Infrastructure → Network infrastructure maintenance**: every node is a device on the modelled
+  network, so its addressing, switch port and PoE draw are that context's to record. The cluster
+  consumes the network; it does not define it.
 
 ## Not yet contexts
 
-`//apps/`, `//libs/`, `//services/`, and `//infra/` are scaffolding: each carries a `BUILD.bazel`
+`//apps/`, `//libs/`, and `//services/` are scaffolding: each carries a `BUILD.bazel`
 holding nothing but a one-line comment. Add a `CONTEXT.md` under one when it gains code, and
 register it above in the same change.
 
