@@ -49,7 +49,7 @@ go install "golang.org/x/tools/gopls@${GOPLS_VERSION}"
 
 # Install delve (Go debugger) — wires up the VS Code "Run & Debug" pane.
 # renovate: datasource=go depName=github.com/go-delve/delve
-DLV_VERSION=v1.27.2
+DLV_VERSION=v1.28.0
 go install "github.com/go-delve/delve/cmd/dlv@${DLV_VERSION}"
 
 # Install gotests — generates table-driven test scaffolds from a function.
@@ -69,7 +69,7 @@ go install "github.com/josharian/impl@${IMPL_VERSION}"
 
 # Install gremlins — Go mutation testing.
 # renovate: datasource=go depName=github.com/go-gremlins/gremlins
-GREMLINS_VERSION=v0.9.1
+GREMLINS_VERSION=v0.9.2
 go install "github.com/go-gremlins/gremlins/cmd/gremlins@${GREMLINS_VERSION}"
 
 # Wire up the pre-commit hooks. pre-commit itself is installed at image build
