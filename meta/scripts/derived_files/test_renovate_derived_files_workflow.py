@@ -100,7 +100,8 @@ class TestBazelLockRefresh(unittest.TestCase):
         cls.steps = cls.workflow["jobs"]["re-derive"]["steps"]
 
     def runs(self, fragment: str, outputs: dict[str, str]) -> bool:
-        return holds(job_condition(self.steps[find(self.steps, fragment)]), outputs)
+        condition = job_condition(self.steps[find(self.steps, fragment)])
+        return condition is None or holds(condition, outputs)
 
     def assert_order(self, *fragments: str):
         positions = [find(self.steps, fragment) for fragment in fragments]
