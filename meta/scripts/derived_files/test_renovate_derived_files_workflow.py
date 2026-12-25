@@ -14,6 +14,7 @@ import unittest
 
 import yaml
 from meta.scripts.common.runfiles_root import RUNFILES_ROOT
+from meta.scripts.common.workflows import job_condition
 
 _WORKFLOW = RUNFILES_ROOT / ".github/workflows/renovate-derived-files.yml"
 
@@ -99,7 +100,7 @@ class TestBazelLockRefresh(unittest.TestCase):
         cls.steps = cls.workflow["jobs"]["re-derive"]["steps"]
 
     def runs(self, fragment: str, outputs: dict[str, str]) -> bool:
-        return holds(self.steps[find(self.steps, fragment)]["if"], outputs)
+        return holds(job_condition(self.steps[find(self.steps, fragment)]), outputs)
 
     def assert_order(self, *fragments: str):
         positions = [find(self.steps, fragment) for fragment in fragments]

@@ -96,7 +96,6 @@ PYTHON = (
 # A Renovate Go bump always edits a go.mod (and go.sum alongside it), so go.mod covers every case;
 # go.sum and go.work.sum are derived by tidy/sync and never the sole trigger. go.work carries the go
 # directive and the workspace member list. `(^|/)` catches the per-module go.mod at any depth.
-# renovate-derived-files.yml refreshes MODULE.bazel.lock on this set as well as on `BAZEL`.
 GO = (
     r"(^|/)go\.mod$",
     r"(^|/)go\.work$",

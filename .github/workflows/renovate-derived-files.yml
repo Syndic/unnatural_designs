@@ -25,14 +25,10 @@ name: Renovate — re-derive lock files
 #      moved. Renovate's `go get` bumps go.mod/go.sum but never tidies (opt-in) or syncs
 #      (vendor-only in Renovate), so the indirect block and go.work.sum are left stale; this
 #      settles them. Gated on no ratify conflicts so the Go files join the single commit.
-#   4. Bazel: `bazel mod deps --lockfile_mode=update`, run when MODULE.bazel or .bazelversion
-#      moved, a go.mod/go.work moved, or the settled requirements_lock.txt differs from the base
-#      (a Python bump that didn't move the lock leaves the pip facts valid and skips this), and
-#      gated on no ratify conflicts — regenerating against a half-resolved tree is worse than
-#      leaving it a round-trip stale. A .bazelversion bump matters because the lock's
-#      `lockFileVersion` tracks the bazel release; bazelisk installs the bumped version, so the
-#      refresh rewrites the lock in the new format. When MODULE.bazel or .bazelversion moved, the
-#      devcontainer base-image pin is re-derived after it.
+#   4. Bazel: `bazel mod deps --lockfile_mode=update` when MODULE.bazel, .bazelversion, a
+#      go.mod/go.work or the settled requirements_lock.txt moved, then the devcontainer
+#      base-image pin when MODULE.bazel or .bazelversion did. Gated on no ratify conflicts —
+#      regenerating against a half-resolved tree is worse than leaving it a round-trip stale.
 #   5. Devcontainer: `devcontainer upgrade` when devcontainer.json moved — see .claude/CLAUDE.md
 #      ".devcontainer plumbing and feature pins" for why the lock restales wholesale. Also
 #      gated on no ratify conflicts so it rides the single commit.
@@ -200,11 +196,8 @@ jobs:
       # post-ratify working tree to the merge base — not to HEAD: when Renovate's
       # pip_requirements fallback already bumped requirements_lock.txt at HEAD, ratify's
       # re-export matches HEAD (diff empty) yet the facts are still stale, so a HEAD compare
-      # would wrongly skip the refresh. This is what makes a Python change conditionally
-      # trigger the Bazel step (a pyproject-only edit that re-resolves the same is a no-op).
-      # Only meaningful after a Python change (nothing else moves requirements_lock.txt); when
-      # skipped, `moved` is empty and the Bazel gate below falls back to the `bazel` and `go`
-      # outputs.
+      # would wrongly skip the refresh. Only meaningful after a Python change: nothing else
+      # moves requirements_lock.txt.
       - name: Has requirements_lock.txt moved from the base?
         id: lock
         if: steps.changed.outputs.python == 'true'
@@ -228,19 +221,17 @@ jobs:
       # output base. Adding `disk-cache` or an output-base cache would make the refresh a
       # silent no-op: no diff to commit, job still green, MODULE.bazel.lock left stale.
       #
-      # Runs when the `bazel` output fired (MODULE.bazel or .bazelversion moved), the `go` output
-      # fired (gazelle's `go_deps` records Go module versions in the lock's `facts`), OR
-      # requirements_lock.txt moved (parenthesized because GitHub Actions binds && tighter
-      # than ||). Gated on no ratify conflicts either way. bazelisk reads the checked-out
-      # .bazelversion, so a version bump regenerates the lock with the bumped bazel.
+      # The condition is parenthesized because GitHub Actions binds && tighter than ||. bazelisk
+      # reads the checked-out .bazelversion, so a version bump regenerates the lock with the
+      # bumped bazel.
       - uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab # 0.19.2
-        if: (steps.changed.outputs.bazel == 'true' || steps.changed.outputs.go == 'true' || steps.lock.outputs.moved == 'true') && steps.ratify.outputs.conflicts == ''
+        if: &lock-refresh (steps.changed.outputs.bazel == 'true' || steps.changed.outputs.go == 'true' || steps.lock.outputs.moved == 'true') && steps.ratify.outputs.conflicts == ''
         with:
           bazelisk-cache: true
           repository-cache: true
 
       - name: Re-update MODULE.bazel.lock
-        if: (steps.changed.outputs.bazel == 'true' || steps.changed.outputs.go == 'true' || steps.lock.outputs.moved == 'true') && steps.ratify.outputs.conflicts == ''
+        if: *lock-refresh
         run: bazel mod deps --lockfile_mode=update
 
       # ── Devcontainer base image: re-derive the consumer's pin ─────────────────────
