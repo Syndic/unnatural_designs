@@ -35,22 +35,24 @@ The same property is much more expensive to maintain and the benefit is smaller:
   check — every resolved wheel ends in `-py3-none-any.whl` — needed a `rules_python` pip lock file,
   which the repo did not have at the time of the decision, and only catches issues after the lock is
   generated.
-  _Amended: the repo has had that lock since #121, and `uv.lock` names every resolved wheel, so the
-  missing lock no longer carries any of the rejection. See "Re-affirmed with a lock file in the
-  tree" below._
+  _Amended: see "Re-affirmed with a lock file in the tree" below._
 - **The ecosystem expects native wheels.** Refusing them closes the door on most numerics, crypto
   and serialization libraries, and the cost compounds with every dependency added.
 - **CI matrix coverage is a workable substitute.** If a Python target works on a Linux runner and a
   Mac runner, it works on the platforms we ship to. We don't need "build darwin from a Linux host"
   in the abstract; we need "darwin works on Macs" in practice.
 
-**Re-affirmed with a lock file in the tree (#257).** The first bullet argued "we couldn't" alongside
-"we shouldn't", and the lock file removed the first half: the wheel-name check can now be written
-against `uv.lock`. The rejection stands on the other two bullets, which never depended on the lock.
-A purity gate would close the door on most numerics, crypto and serialization libraries to buy a
-property CI's per-platform runners already deliver — and when this was re-affirmed it would already
-have failed on `pyyaml`, a direct dependency that publishes no pure wheel. The lock lowered the
-cost of *checking* purity. The cost of *holding* it, and how little it buys, are unchanged.
+**Re-affirmed with a lock file in the tree (#257).** The first bullet argued that purity could not
+be checked well, and part of it no longer holds: the repo has had a lock since #121, and the
+wheel-name check can now be written against `uv.lock`. What remains of that bullet — source scans
+miss transitive C, and the lock check runs only after a dependency is resolved — describes how a
+check would behave, and is not a reason to decline one. The rejection stands on the other two
+bullets, which never depended on the lock. A purity gate would close the door on most numerics,
+crypto and serialization libraries, and when this was re-affirmed it would already have failed on
+`pyyaml`, a direct dependency that publishes no pure wheel. What it would buy is "any host → any
+target", which Python does not need: CI's per-platform runners build and test each supported
+platform natively. The lock lowered the cost of *checking* purity. The cost of *holding* it, and
+how little it buys, are unchanged.
 
 ## Consequences
 
