@@ -26,11 +26,16 @@ from __future__ import annotations
 # carry it, which is the half a convention cannot enforce on its own.
 SETS_MODULE = (r"^meta/scripts/path_classification/path_classification_pattern_sets\.py$",)
 
-# The Bazel manifests. Two consumers, one set. For renovate-derived-files.yml this means "an input
-# that invalidates MODULE.bazel.lock moved" — the module graph, or the bazel release, whose
-# `lockFileVersion` and recorded extension shape the lock tracks. For the base image it means the
-# manifests the image is *assembled from*: the `devcontainers_base_debian` oci.pull it sits on,
-# plus the rules_oci / rules_pkg versions that lay it out.
+# The Bazel manifests. Two consumers, one set. For renovate-derived-files.yml they are inputs that
+# invalidate MODULE.bazel.lock: the module graph, and the bazel release, whose `lockFileVersion` and
+# recorded extension shape the lock tracks. For the base image they are what it is *assembled from*:
+# the `devcontainers_base_debian` oci.pull it sits on, plus the rules_oci / rules_pkg versions that
+# lay it out.
+#
+# Not every input that invalidates the lock is here. Its `facts` also record what
+# requirements_lock.txt and the Go module files resolve to, and that workflow refreshes the lock for
+# those on its own conditions. Adding them to this set would add them to `BASE`, and every Go or
+# Python bump would publish a base image it cannot have changed.
 #
 # MODULE.bazel is deliberately matched whole-file rather than grepped for the pull's name. It moves
 # on roughly 1 in 6 commits here and most of those cannot touch the image, so the false positives
@@ -91,6 +96,7 @@ PYTHON = (
 # A Renovate Go bump always edits a go.mod (and go.sum alongside it), so go.mod covers every case;
 # go.sum and go.work.sum are derived by tidy/sync and never the sole trigger. go.work carries the go
 # directive and the workspace member list. `(^|/)` catches the per-module go.mod at any depth.
+# renovate-derived-files.yml refreshes MODULE.bazel.lock on this set as well as on `BAZEL`.
 GO = (
     r"(^|/)go\.mod$",
     r"(^|/)go\.work$",

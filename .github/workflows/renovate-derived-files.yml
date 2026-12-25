@@ -8,12 +8,12 @@ name: Renovate — re-derive lock files
 # authoritative resolution). Without this workflow every Renovate PR lands with stale
 # derived files, and the committed copies drift further out of date over time.
 #
-# The refreshes live in one workflow for two reasons. Python and Bazel are *ordered*: uv must
-# settle `requirements_lock.txt` before `bazel mod deps` regenerates MODULE.bazel.lock (whose
-# pip `facts` derive from it). Go is independent of both, but rides the same job so every
-# derived file lands in ONE commit — a grouped PR can bump Go, Python and Bazel together, and
-# two workflows committing separately would race the `expectedHeadOid` the atomic mutation
-# needs. Full rationale in the doc pointer below.
+# The refreshes live in one workflow for two reasons. They are *ordered*: MODULE.bazel.lock's
+# `facts` derive from `requirements_lock.txt` and from the Go module files, so uv and the Go
+# tidy/sync must both settle before `bazel mod deps` regenerates it. And every derived file has
+# to land in ONE commit — a grouped PR can bump Go, Python and Bazel together, and two workflows
+# committing separately would race the `expectedHeadOid` the atomic mutation needs. Full
+# rationale in the doc pointer below.
 #
 # The steps run in this order:
 #   1. Classify which manifests the PR touched, so a Bazel-only PR skips uv setup.
@@ -21,17 +21,18 @@ name: Renovate — re-derive lock files
 #      bumps from the diff, runs `uv lock --upgrade-package <each>`, re-exports
 #      `requirements_lock.txt`, and reports which (if any) proposed bumps uv refused to
 #      advance.
-#   3. Bazel: `bazel mod deps --lockfile_mode=update`, run when MODULE.bazel or .bazelversion
-#      moved, or the settled requirements_lock.txt differs from the base (a Python bump that
-#      didn't move the lock leaves the pip facts valid and skips this), and gated on no ratify
-#      conflicts — regenerating against a half-resolved tree is worse than leaving it a
-#      round-trip stale. A .bazelversion bump matters because the lock's `lockFileVersion`
-#      tracks the bazel release; bazelisk installs the bumped version, so the refresh rewrites
-#      the lock in the new format.
-#   4. Go: `go mod tidy` per workspace member, then `go work sync`, when a go.mod/go.work
+#   3. Go: `go mod tidy` per workspace member, then `go work sync`, when a go.mod/go.work
 #      moved. Renovate's `go get` bumps go.mod/go.sum but never tidies (opt-in) or syncs
 #      (vendor-only in Renovate), so the indirect block and go.work.sum are left stale; this
 #      settles them. Gated on no ratify conflicts so the Go files join the single commit.
+#   4. Bazel: `bazel mod deps --lockfile_mode=update`, run when MODULE.bazel or .bazelversion
+#      moved, a go.mod/go.work moved, or the settled requirements_lock.txt differs from the base
+#      (a Python bump that didn't move the lock leaves the pip facts valid and skips this), and
+#      gated on no ratify conflicts — regenerating against a half-resolved tree is worse than
+#      leaving it a round-trip stale. A .bazelversion bump matters because the lock's
+#      `lockFileVersion` tracks the bazel release; bazelisk installs the bumped version, so the
+#      refresh rewrites the lock in the new format. When MODULE.bazel or .bazelversion moved, the
+#      devcontainer base-image pin is re-derived after it.
 #   5. Devcontainer: `devcontainer upgrade` when devcontainer.json moved — see .claude/CLAUDE.md
 #      ".devcontainer plumbing and feature pins" for why the lock restales wholesale. Also
 #      gated on no ratify conflicts so it rides the single commit.
@@ -51,7 +52,9 @@ name: Renovate — re-derive lock files
 # `//meta/scripts/path_classification:test_classify_changed_paths`, proposal ratification in
 # `//meta/scripts/renovate:test_ratify_renovate_proposals`. The workflow handles only the
 # side-effecting steps that depend on Actions context — minting the app token, the GitHub
-# API calls (review file + dismiss), and the composite action invocation for the commit.
+# API calls (review file + dismiss), and the composite action invocation for the commit. The
+# order and conditions of the steps feeding MODULE.bazel.lock are held by
+# `//meta/scripts/derived_files:test_renovate_derived_files_workflow`.
 #
 # See .claude/CLAUDE.md "Renovate auto-commit helper" for the broader rationale.
 
@@ -149,74 +152,6 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
         run: uv run python3 -m meta.scripts.renovate.ratify_renovate_proposals
 
-      # ── Bazel: regenerate MODULE.bazel.lock against the settled requirements ──────
-
-      # MODULE.bazel.lock's pip `facts` are stale iff the settled requirements_lock.txt
-      # differs from the merge base (what the committed facts were built from). Compare the
-      # post-ratify working tree to the merge base — not to HEAD: when Renovate's
-      # pip_requirements fallback already bumped requirements_lock.txt at HEAD, ratify's
-      # re-export matches HEAD (diff empty) yet the facts are still stale, so a HEAD compare
-      # would wrongly skip the refresh. This is what makes a Python change conditionally
-      # trigger the Bazel step (a pyproject-only edit that re-resolves the same is a no-op).
-      # Only meaningful after a Python change (nothing else moves requirements_lock.txt); when
-      # skipped, `moved` is empty and the Bazel gate below falls back to the `bazel` output.
-      - name: Has requirements_lock.txt moved from the base?
-        id: lock
-        if: steps.changed.outputs.python == 'true'
-        env:
-          BASE_REF: ${{ github.base_ref }}
-        run: |
-          set -euo pipefail
-          base=$(git merge-base "origin/${BASE_REF}" HEAD)
-          if git diff --quiet "${base}" -- requirements_lock.txt; then
-            echo "moved=false" >> "${GITHUB_OUTPUT}"
-          else
-            echo "moved=true" >> "${GITHUB_OUTPUT}"
-          fi
-
-      # Plain bazelisk install — no remote cache needed for `bazel mod deps`, which only
-      # resolves module versions and writes the lock file. Avoids the BuildBuddy key
-      # plumbing the main `setup-bazel-remote` composite action requires.
-      #
-      # These two cache flags are the only safe ones here. `bazel mod deps` refreshes the
-      # pip extension's `facts` only when it re-evaluates the extension, which needs a cold
-      # output base. Adding `disk-cache` or an output-base cache would make the refresh a
-      # silent no-op: no diff to commit, job still green, MODULE.bazel.lock left stale.
-      #
-      # Runs when the `bazel` output fired (MODULE.bazel or .bazelversion moved) OR
-      # requirements_lock.txt moved (parenthesized because GitHub Actions binds && tighter
-      # than ||). Gated on no ratify conflicts either way. bazelisk reads the checked-out
-      # .bazelversion, so a version bump regenerates the lock with the bumped bazel.
-      - uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab # 0.19.2
-        if: (steps.changed.outputs.bazel == 'true' || steps.lock.outputs.moved == 'true') && steps.ratify.outputs.conflicts == ''
-        with:
-          bazelisk-cache: true
-          repository-cache: true
-
-      - name: Re-update MODULE.bazel.lock
-        if: (steps.changed.outputs.bazel == 'true' || steps.lock.outputs.moved == 'true') && steps.ratify.outputs.conflicts == ''
-        run: bazel mod deps --lockfile_mode=update
-
-      # ── Devcontainer base image: re-derive the consumer's pin ─────────────────────
-      # The shared base image is assembled from MODULE.bazel's `devcontainers_base_debian` pull,
-      # so a bump there changes the digest .devcontainer/Dockerfile pins. That digest is knowable
-      # here rather than after publishing: the build is reproducible, and `oci_push` publishes the
-      # exact index Bazel built. //.devcontainer:test_base_image_pin is the matching check.
-      #
-      # AFTER the lock refresh above, never before: `bazel mod deps` only rewrites the pip `facts`
-      # on a cold output base, and this build would warm it — turning that step into the silent
-      # no-op its own comment warns about.
-      #
-      # `--config=local` because this job deliberately carries no BuildBuddy key (see the
-      # setup-bazel note above), and the default config points every action at a cache it cannot
-      # authenticate to. The image is two shell scripts over a pulled base; building it cold is
-      # cheaper than the round trip.
-      - name: Re-derive the devcontainer base-image pin
-        if: steps.changed.outputs.bazel == 'true' && steps.ratify.outputs.conflicts == ''
-        run: |
-          bazel build --config=local //meta/devcontainer-base:image
-          python3 -m meta.scripts.derived_files.sync_base_image_pin
-
       # ── Go: tidy each module and sync the workspace ───────────────────────────────
       # Renovate's gomod manager runs `go get`, which bumps go.mod/go.sum but never
       # `go mod tidy` (opt-in) or `go work sync` (vendor-only in Renovate) — so the indirect
@@ -225,6 +160,10 @@ jobs:
       # then sync once; both target lists come from go.work via go_derived_files.py, so a new
       # module is picked up without touching this workflow. A tidy that fails on a genuinely
       # inconsistent bump fails the job — the right signal that the PR isn't mergeable as-is.
+      #
+      # BEFORE the Bazel lock refresh below, never after: a tidy that changes go.mod changes the
+      # module versions `go_deps` records in MODULE.bazel.lock.
+      #
       # Gated on no ratify conflicts so Go's derived files ride the single commit below (a
       # separate commit would race the `expectedHeadOid` the atomic mutation relies on).
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -253,6 +192,76 @@ jobs:
             python3 -m meta.scripts.derived_files.go_derived_files --what files
             echo "EOF"
           } >> "${GITHUB_OUTPUT}"
+
+      # ── Bazel: regenerate MODULE.bazel.lock against the settled uv and Go files ────
+
+      # MODULE.bazel.lock's pip `facts` are stale iff the settled requirements_lock.txt
+      # differs from the merge base (what the committed facts were built from). Compare the
+      # post-ratify working tree to the merge base — not to HEAD: when Renovate's
+      # pip_requirements fallback already bumped requirements_lock.txt at HEAD, ratify's
+      # re-export matches HEAD (diff empty) yet the facts are still stale, so a HEAD compare
+      # would wrongly skip the refresh. This is what makes a Python change conditionally
+      # trigger the Bazel step (a pyproject-only edit that re-resolves the same is a no-op).
+      # Only meaningful after a Python change (nothing else moves requirements_lock.txt); when
+      # skipped, `moved` is empty and the Bazel gate below falls back to the `bazel` and `go`
+      # outputs.
+      - name: Has requirements_lock.txt moved from the base?
+        id: lock
+        if: steps.changed.outputs.python == 'true'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          base=$(git merge-base "origin/${BASE_REF}" HEAD)
+          if git diff --quiet "${base}" -- requirements_lock.txt; then
+            echo "moved=false" >> "${GITHUB_OUTPUT}"
+          else
+            echo "moved=true" >> "${GITHUB_OUTPUT}"
+          fi
+
+      # Plain bazelisk install — no remote cache needed for `bazel mod deps`, which only
+      # resolves module versions and writes the lock file. Avoids the BuildBuddy key
+      # plumbing the main `setup-bazel-remote` composite action requires.
+      #
+      # These two cache flags are the only safe ones here. `bazel mod deps` refreshes the
+      # pip extension's `facts` only when it re-evaluates the extension, which needs a cold
+      # output base. Adding `disk-cache` or an output-base cache would make the refresh a
+      # silent no-op: no diff to commit, job still green, MODULE.bazel.lock left stale.
+      #
+      # Runs when the `bazel` output fired (MODULE.bazel or .bazelversion moved), the `go` output
+      # fired (gazelle's `go_deps` records Go module versions in the lock's `facts`), OR
+      # requirements_lock.txt moved (parenthesized because GitHub Actions binds && tighter
+      # than ||). Gated on no ratify conflicts either way. bazelisk reads the checked-out
+      # .bazelversion, so a version bump regenerates the lock with the bumped bazel.
+      - uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab # 0.19.2
+        if: (steps.changed.outputs.bazel == 'true' || steps.changed.outputs.go == 'true' || steps.lock.outputs.moved == 'true') && steps.ratify.outputs.conflicts == ''
+        with:
+          bazelisk-cache: true
+          repository-cache: true
+
+      - name: Re-update MODULE.bazel.lock
+        if: (steps.changed.outputs.bazel == 'true' || steps.changed.outputs.go == 'true' || steps.lock.outputs.moved == 'true') && steps.ratify.outputs.conflicts == ''
+        run: bazel mod deps --lockfile_mode=update
+
+      # ── Devcontainer base image: re-derive the consumer's pin ─────────────────────
+      # The shared base image is assembled from MODULE.bazel's `devcontainers_base_debian` pull,
+      # so a bump there changes the digest .devcontainer/Dockerfile pins. That digest is knowable
+      # here rather than after publishing: the build is reproducible, and `oci_push` publishes the
+      # exact index Bazel built. //.devcontainer:test_base_image_pin is the matching check.
+      #
+      # AFTER the lock refresh above, never before: `bazel mod deps` only rewrites the pip `facts`
+      # on a cold output base, and this build would warm it — turning that step into the silent
+      # no-op its own comment warns about.
+      #
+      # `--config=local` because this job deliberately carries no BuildBuddy key (see the
+      # setup-bazel note above), and the default config points every action at a cache it cannot
+      # authenticate to. The image is two shell scripts over a pulled base; building it cold is
+      # cheaper than the round trip.
+      - name: Re-derive the devcontainer base-image pin
+        if: steps.changed.outputs.bazel == 'true' && steps.ratify.outputs.conflicts == ''
+        run: |
+          bazel build --config=local //meta/devcontainer-base:image
+          python3 -m meta.scripts.derived_files.sync_base_image_pin
 
       # ── Devcontainer: re-resolve the feature lock ─────────────────────────────────
       # Renovate bumps the feature references in devcontainer.json but cannot regenerate the lock

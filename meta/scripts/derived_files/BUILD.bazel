@@ -29,6 +29,20 @@ py_test(
     deps = [":go_derived_files_lib"],
 )
 
+# The assertion is the whole gate. The workflow runs only on Renovate's PRs, so a step that moved or
+# stopped firing shows up there, as a stale lock nothing can merge past.
+py_test(
+    name = "test_renovate_derived_files_workflow",
+    size = "small",
+    srcs = ["test_renovate_derived_files_workflow.py"],
+    data = ["//:.github/workflows/renovate-derived-files.yml"],
+    main = "test_renovate_derived_files_workflow.py",
+    deps = [
+        "//meta/scripts/common:runfiles_root_lib",
+        requirement("pyyaml"),
+    ],
+)
+
 py_library(
     name = "sync_base_image_pin_lib",
     srcs = ["sync_base_image_pin.py"],
