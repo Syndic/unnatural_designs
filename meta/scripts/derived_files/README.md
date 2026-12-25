@@ -3,6 +3,9 @@
 `go_derived_files.py` lists the Go modules and files `renovate-derived-files.yml` re-derives; see
 its docstring.
 
+`test_renovate_derived_files_workflow.py` has no script half; it holds when, and in what order, that
+workflow refreshes `MODULE.bazel.lock`.
+
 `sync_base_image_pin.py` rewrites the devcontainer base-image pin from the built image; see its
 docstring.
 

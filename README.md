@@ -606,12 +606,13 @@ allowlist):
 
 | Workflow | Trigger paths | Re-runs | Commits |
 | --- | --- | --- | --- |
-| [`renovate-derived-files.yml`](.github/workflows/renovate-derived-files.yml) | `pyproject.toml`, `uv.lock`, `requirements_lock.txt`, `MODULE.bazel`, `.bazelversion`, `**/go.mod`, `go.work`, `.devcontainer/devcontainer.json` | [`meta/scripts/renovate/ratify_renovate_proposals.py`](meta/scripts/renovate/ratify_renovate_proposals.py) (`uv lock --upgrade-package <each>` + `uv export`), then `bazel mod deps --lockfile_mode=update`, `go mod tidy` + `go work sync`, and `devcontainer upgrade` | `uv.lock`, `requirements_lock.txt`, `MODULE.bazel.lock`, `.devcontainer/Dockerfile` (the base-image pin), the touched `go.mod`/`go.sum` + `go.work.sum`, `.devcontainer/devcontainer-lock.json` |
+| [`renovate-derived-files.yml`](.github/workflows/renovate-derived-files.yml) | `pyproject.toml`, `uv.lock`, `requirements_lock.txt`, `MODULE.bazel`, `.bazelversion`, `**/go.mod`, `go.work`, `.devcontainer/devcontainer.json` | [`meta/scripts/renovate/ratify_renovate_proposals.py`](meta/scripts/renovate/ratify_renovate_proposals.py) (`uv lock --upgrade-package <each>` + `uv export`), then `go mod tidy` + `go work sync`, `bazel mod deps --lockfile_mode=update`, the base-image pin, and `devcontainer upgrade` | `uv.lock`, `requirements_lock.txt`, `MODULE.bazel.lock`, `.devcontainer/Dockerfile` (the base-image pin), the touched `go.mod`/`go.sum` + `go.work.sum`, `.devcontainer/devcontainer-lock.json` |
 
-The uv step runs before the Bazel step, and a Python change triggers the Bazel step when it moves
-`requirements_lock.txt`: `pip.parse` reads that file, and the artifact hashes it resolves are
-recorded in `MODULE.bazel.lock`'s `facts`, so moving it restales the Bazel lock. A pyproject-only
-edit that re-resolves the same versions skips the Bazel step. Both refreshes land in a single commit.
+The uv and Go steps run before the Bazel step, because `MODULE.bazel.lock` records what both
+resolve. The Bazel step runs when `MODULE.bazel`, `.bazelversion`, a `go.mod` or `go.work` changes,
+or when a Python change moves `requirements_lock.txt`. The base-image pin is re-derived after it,
+and only when `MODULE.bazel` or `.bazelversion` changed. Every refresh lands in a single commit.
+"Renovate auto-commit helper" in [`.claude/CLAUDE.md`](.claude/CLAUDE.md) has the reasoning.
 
 A devcontainer feature bump gets built twice by design: the helper's commit adds
 `devcontainer-lock.json`, which matches the `^\.devcontainer/` filter in

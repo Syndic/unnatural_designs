@@ -448,15 +448,16 @@ the `Renovate helper`. Load-bearing facts:
   (see the section above), whose `createCommitOnBranch` mutation is web-flow-signed — satisfying
   branch protection — and is attributed to the app, so the push retriggers required status checks.
   A `GITHUB_TOKEN`-authored push suppresses downstream check runs; don't switch to it.
-- **uv before Bazel, one commit.** `pip.parse` reads `requirements_lock.txt`, and the artifact
-  hashes it resolves are recorded in `MODULE.bazel.lock`'s `facts`. So the workflow settles
-  `requirements_lock.txt` (uv) before regenerating `MODULE.bazel.lock` (`bazel mod deps`), and
-  commits both in one mutation — two separate workflows couldn't order the steps and would race two
-  mutations on `expectedHeadOid`. A Python PR triggers the Bazel refresh only when it actually moves
-  `requirements_lock.txt` from the merge base (a pyproject-only edit that re-resolves the same is a
-  no-op). The Bazel refresh only rewrites the pip `facts` on a cold Bazel output base, so the
-  workflow's `setup-bazel` sets only `bazelisk-cache`/`repository-cache` — adding `disk-cache` would
-  make it a silent no-op.
+- **uv and Go before Bazel, one commit.** `MODULE.bazel.lock`'s `facts` record what two other
+  toolchains settle: the artifact hashes `pip.parse` resolves from `requirements_lock.txt`, and the
+  version and `.mod` hash of each Go module gazelle's `go_deps` needs. So the workflow settles
+  `requirements_lock.txt` (uv) and the Go files (tidy/sync) before regenerating `MODULE.bazel.lock`
+  (`bazel mod deps`), and commits them all in one mutation — separate workflows couldn't order the
+  steps and would race on `expectedHeadOid`. A `go.mod` or `go.work` change always triggers the
+  Bazel refresh; a Python PR triggers it only when it actually moves `requirements_lock.txt` from
+  the merge base (a pyproject-only edit that re-resolves the same is a no-op).
+  `//meta/scripts/derived_files:test_renovate_derived_files_workflow` holds the order and the
+  conditions.
 - **`.bazelversion` invalidates the lock too.** `MODULE.bazel.lock`'s `lockFileVersion` (and the
   shape of its recorded extensions) tracks the bazel release, so a Renovate bazel bump leaves the
   committed lock stale. Builds don't notice — `--lockfile_mode=update` rewrites in memory and stays
@@ -471,25 +472,23 @@ the `Renovate helper`. Load-bearing facts:
   `go mod tidy` (opt-in) or `go work sync` (Renovate does it only when vendoring, which this repo
   doesn't) — so the indirect block and `go.work.sum` are left stale. The workflow runs `go mod tidy`
   in each `go.work` member, then `go work sync`, and adds the touched go.mod/go.sum plus
-  `go.work.sum` to the single commit. Unlike uv→Bazel, Go is *independent* of the other two (no
-  ordering constraint); it shares the job purely so a grouped Go+Python+Bazel PR settles in one
-  `expectedHeadOid` mutation instead of racing. The tidy/sync target lists come from
+  `go.work.sum` to the single commit. The tidy/sync target lists come from
   `meta/scripts/derived_files/go_derived_files.py` (`--what modules|files`), which reads `go.work`'s
   `use` directives — so a module added to the workspace is picked up with no workflow edit. Unlike
   the uv path, there's no "conflict" review: a bump `go mod tidy` can't settle just fails the job.
-  MODULE.bazel.lock is *not* in this set — gazelle's `go_deps` extension is reproducible and absent
-  from the lockfile, and `use_repo` tracks only direct imports (unchanged by a version bump).
+  `MODULE.bazel` is *not* in this set — its `use_repo` tracks only direct imports, which a version
+  bump leaves unchanged.
 - **The devcontainer base-image pin rides it too.** `.devcontainer/Dockerfile`'s `FROM` digest is
   derived from `//meta/devcontainer-base:image`, which is assembled over the
   `devcontainers_base_debian` pull — so a `MODULE.bazel` bump restales it. The workflow rebuilds the
   image and rewrites the pin (`meta/scripts/derived_files/sync_base_image_pin.py`) *after* `bazel
-  mod deps`, never before: that step needs a cold output base, and the build would warm it. Runs
-  `--config=local`, since this job carries no BuildBuddy key.
+  mod deps`, so the image is built against the settled lock. Runs `--config=local`, since this job
+  carries no BuildBuddy key.
 - **Devcontainer feature lock rides it too.** `devcontainer upgrade` reruns when
-  `devcontainer.json` moves. Like Go, it is *independent* of the uv→Bazel ordering and shares the
-  job only so a grouped PR settles in one `expectedHeadOid` mutation. Needs no Docker (OCI metadata
-  only), so the cost is an npm install of the CLI. The lock's derived-file contract, and why the
-  references must be full semver and carry no digests, live in the devcontainer plumbing section.
+  `devcontainer.json` moves. It is *independent* of the ordering above and shares the job only so a
+  grouped PR settles in one `expectedHeadOid` mutation. Needs no Docker (OCI metadata only), so the
+  cost is an npm install of the CLI. The lock's derived-file contract, and why the references must
+  be full semver and carry no digests, live in the devcontainer plumbing section.
 - **App permissions.** `Contents: read & write` (commit) and `Pull requests: read & write` (to file
   and dismiss the `REQUEST_CHANGES` reviews the ratify step raises on an unresolvable bump). Set in
   the app's GitHub settings; no code.
