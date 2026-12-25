@@ -2,8 +2,8 @@
 
 The lock's `facts` record what requirements_lock.txt and the Go module files resolve to, so the
 refresh has to run when either moved, and after the step that settles each. The base-image pin is
-re-derived after the refresh in turn, because its build warms the output base the refresh needs
-cold. The workflow runs only on Renovate's PRs, so breaking any of that shows up on none of ours.
+re-derived after the refresh in turn, so the image is built against the settled lock. The workflow
+runs only on Renovate's PRs, so breaking any of that shows up on none of ours.
 
 Conditions are evaluated against the outputs a kind of PR produces rather than compared as text, so
 rewording one is free and changing what it means is not.

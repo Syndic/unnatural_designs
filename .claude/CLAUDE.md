@@ -457,9 +457,7 @@ the `Renovate helper`. Load-bearing facts:
   Bazel refresh; a Python PR triggers it only when it actually moves `requirements_lock.txt` from
   the merge base (a pyproject-only edit that re-resolves the same is a no-op).
   `//meta/scripts/derived_files:test_renovate_derived_files_workflow` holds the order and the
-  conditions. The Bazel refresh only rewrites the pip `facts` on a cold Bazel output base, so the
-  workflow's `setup-bazel` sets only `bazelisk-cache`/`repository-cache` — adding `disk-cache` would
-  make it a silent no-op.
+  conditions.
 - **`.bazelversion` invalidates the lock too.** `MODULE.bazel.lock`'s `lockFileVersion` (and the
   shape of its recorded extensions) tracks the bazel release, so a Renovate bazel bump leaves the
   committed lock stale. Builds don't notice — `--lockfile_mode=update` rewrites in memory and stays
@@ -484,8 +482,8 @@ the `Renovate helper`. Load-bearing facts:
   derived from `//meta/devcontainer-base:image`, which is assembled over the
   `devcontainers_base_debian` pull — so a `MODULE.bazel` bump restales it. The workflow rebuilds the
   image and rewrites the pin (`meta/scripts/derived_files/sync_base_image_pin.py`) *after* `bazel
-  mod deps`, never before: that step needs a cold output base, and the build would warm it. Runs
-  `--config=local`, since this job carries no BuildBuddy key.
+  mod deps`, so the image is built against the settled lock. Runs `--config=local`, since this job
+  carries no BuildBuddy key.
 - **Devcontainer feature lock rides it too.** `devcontainer upgrade` reruns when
   `devcontainer.json` moves. It is *independent* of the ordering above and shares the job only so a
   grouped PR settles in one `expectedHeadOid` mutation. Needs no Docker (OCI metadata only), so the
