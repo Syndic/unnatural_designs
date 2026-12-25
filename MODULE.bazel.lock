@@ -404,11 +404,38 @@
   },
   "facts": {
     "@@gazelle+//:extensions.bzl%go_deps": {
+      "module_sums_v1": [
+        {
+          "importpath": "golang.org/x/crypto",
+          "sum": "h1:+NM0C+V6ik1W6g+IfnOCluS/oMe9xRcsUPWL5QRmLqU=",
+          "version": "v0.61.0"
+        },
+        {
+          "importpath": "golang.org/x/mod",
+          "sum": "h1:hg0fDBZ88WVX4qybWUskhnZCKlW/QT+FsC6RL0a8DhQ=",
+          "version": "v0.44.0"
+        },
+        {
+          "importpath": "golang.org/x/net",
+          "sum": "h1:NiZK95UyWpPSIeZVsl5H2z+a8qIkbdgqW0FklA2Bpmw=",
+          "version": "v0.65.0"
+        },
+        {
+          "importpath": "golang.org/x/text",
+          "sum": "h1:cld7bVBlRl50y3P0xk8sJHwwJGrV9w1Nl2dBJV9SHvs=",
+          "version": "v0.45.0"
+        },
+        {
+          "importpath": "golang.org/x/tools",
+          "sum": "h1:tT+OZzQ57B3lzu8qJEP7Wuw9EENlPGHJp/r5wQk2JYY=",
+          "version": "v0.54.0"
+        }
+      ],
       "required_mod_files_v1": [
         {
           "importpath": "github.com/vbauerster/mpb/v8",
-          "sha256": "b6cbbc0b21ec9c32aaf5f14cb8227db2870be4a6b225a8ae855daf506d6f5a1d",
-          "version": "v8.17.0"
+          "sha256": "f178d6a2c23af7e1d1046083382113faefae6a320ebe1ba6b9c221a82f81925b",
+          "version": "v8.17.1"
         },
         {
           "importpath": "github.com/VividCortex/ewma",
@@ -428,17 +455,17 @@
         {
           "importpath": "github.com/mattn/go-runewidth",
           "sha256": "9091c793e255036ba8ced617fa3225972a745eaee5cad4cf264c1576e5c1347e",
-          "version": "v0.0.31"
+          "version": "v0.0.34"
         },
         {
           "importpath": "github.com/vbauerster/cupwriter",
-          "sha256": "97fc41b5976de15c9e4ed3cde800080af4659d76cce220474d872119575f68ca",
-          "version": "v0.0.5"
+          "sha256": "e821e10ef9a7d6d8b21a7343d82eb1c9c15f64df0d284a76e26aed98b48c7ca0",
+          "version": "v0.0.6"
         },
         {
           "importpath": "golang.org/x/sys",
           "sha256": "9522f4c9806d1c26586ea80fa56292929bd295865e71981927f52996c6b1c831",
-          "version": "v0.50.0"
+          "version": "v0.51.0"
         },
         {
           "importpath": "github.com/aymanbagabas/go-udiff",
@@ -514,6 +541,11 @@
           "importpath": "golang.org/x/sync",
           "sha256": "febf4fed5dc12c0de24528f7065bf071cc74a2424070194aaf24617b91066cda",
           "version": "v0.25.0"
+        },
+        {
+          "importpath": "golang.org/x/sys",
+          "sha256": "9522f4c9806d1c26586ea80fa56292929bd295865e71981927f52996c6b1c831",
+          "version": "v0.50.0"
         },
         {
           "importpath": "golang.org/x/text",
