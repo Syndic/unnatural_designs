@@ -457,9 +457,13 @@ package it is bumping — and commits them back to the PR via a dedicated GitHub
   `//meta/scripts/derived_files:test_renovate_derived_files_workflow` holds the order and the
   conditions.
 - **Python is independent of the Bazel lock.** `pip.parse` reads `uv.lock` directly — every
-  artifact's URL and hash come from it — so `MODULE.bazel.lock` records nothing about Python
-  packages, and a Python change neither needs nor triggers the Bazel refresh. The uv step shares
-  the job only so a grouped PR settles in one commit.
+  artifact's URL and hash come from it — so `MODULE.bazel.lock` records nothing about this repo's
+  Python packages, and a Python change neither needs nor triggers the Bazel refresh. The pip
+  `facts` that lock still holds (`twine`, `keyring`, `cryptography` and the rest) are
+  `rules_python`'s own `rules_python_publish_deps` hub, declared in its `MODULE.bazel`; they move
+  with a `rules_python` bump, which is a `MODULE.bazel` change. Some names there match ours
+  (`requests`, `certifi`) only because twine depends on them too. The uv step shares the job only
+  so a grouped PR settles in one commit.
 - **`uv lock --upgrade`, and it overlaps lock maintenance on purpose.** Direct dependencies are
   pinned exactly in the root `pyproject.toml`, so an upgrade can move only the transitive set: a
   direct bump arrives with the transitive releases current when it is made. Renovate's lock

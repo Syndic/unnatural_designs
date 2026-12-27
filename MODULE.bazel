@@ -78,8 +78,9 @@ python.toolchain(
 #   pyproject.toml  →  uv.lock  →  pip.parse  →  @unnatural_designs_pypi//...
 # uv.lock is the only Python lock, and pip.parse reads it directly: every artifact's URL and
 # sha256 come from it, so nothing here asks PyPI what a version resolves to, and
-# MODULE.bazel.lock records nothing about Python packages. The hub covers the whole workspace —
-# a member's third-party dependencies as well as the root's.
+# MODULE.bazel.lock records nothing about this hub's packages. (The pip `facts` that lock does
+# hold are rules_python's own `rules_python_publish_deps` hub.) The hub covers the whole
+# workspace — a member's third-party dependencies as well as the root's.
 pip = use_extension("@rules_python//python/extensions:pip.bzl", "pip")
 pip.parse(
     # Non-reserved hub name: rules_python reserves the bare "pypi" hub and warns it
