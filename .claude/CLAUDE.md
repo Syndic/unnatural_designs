@@ -100,6 +100,12 @@ one: it reads GHCR, and sits beside the probe whose answer the workflow's requir
 needs no schedule, since a publish can only fail on a push to `main` and the next PR or push runs
 the check.
 
+`pr-title.yml` is scoped the same way, to one input instead of one subject: `Conventional PR
+title check` reads a pull request's title and base branch and nothing in the tree, so it is not a
+tree check and has no `push` trigger. It lists `edited` among its `pull_request` types so a
+retitle re-runs it, and it is the only workflow that does, so a retitle re-runs nothing else.
+`//meta/scripts/releases:test_conventional_titles` holds both.
+
 By that axis `golangci-lint` and `modules-check` belong in `ci.yml`: a completeness gate over
 hand-listed matrices is a pure function of the tree, so its one run there is the whole of it. Note
 `check_modules.py` globs *every* file in `.github/workflows/`, so that single run validates
@@ -243,7 +249,11 @@ merge and is impossible to miss; this one blocks none and is invisible. The same
 allows a required job only `always()` or `!cancelled()` — the two that always run — and refuses
 `continue-on-error`, which buys a green report whatever the job did. A job that genuinely should
 not always run belongs in the manifest's not-required list, and work it should sometimes skip
-belongs behind a step-level condition.
+belongs behind a step-level condition. `Snapshot version check` is the worked case: it cannot
+hold on a release branch, so its job always runs, computes the branch kind with
+`meta/scripts/releases/branch_kinds.py`, and either runs the check or writes "not applicable" to
+the step summary. The check's condition is the negative one, so a kind that was never written
+runs the check; `//meta/scripts/releases:test_branch_kinds` holds the two conditions.
 
 ## Path-classification pattern sets live in one module
 
@@ -280,6 +290,19 @@ from there:
   the pin rewrite concurrently, where a read can catch the other's truncating write mid-flight.
   Serial makes any split sequential, and both halves of the hook's work are idempotent under
   repetition, so a repeat costs a process spawn against a warm Bazel cache.
+- **A ware's source file pattern set is one of these sets, named by the ware registry.**
+  `meta/scripts/releases/ware_registry.py` lists each ware with its version file, its source file
+  pattern set and its publishing target; `BASE` is the base image's. So widening `BASE` now also
+  widens what counts as a change to the base image, and `Source coverage check` fails a build
+  input of the ware's publishing target that its set misses.
+- **`COMMON`, the common file pattern set, is every tracked file that belongs to no ware, and the
+  one set that does not carry the module's own path.** `File classification check` holds each
+  tracked file to a ware's set or `COMMON`, and to never both, so `COMMON` cannot carry a path
+  `BASE` has. The self-covering rule above is about sets that decide whether a check runs;
+  `COMMON` decides nothing, is not in `SETS`, and is read on every commit over every tracked
+  file. It is written out root by root, so a new top-level directory or root file fails the check
+  until someone says whose it is. `:test_path_classification_pattern_sets` records the exception
+  and refuses a second.
 - **`//meta/scripts/path_classification:test_classify_changed_paths` deliberately does not test the
   sets.** It covers the classifier only — `TestSelect` reads `SETS` because resolving a caller's
   name against them is what `select` does, but asserts nothing about their contents.

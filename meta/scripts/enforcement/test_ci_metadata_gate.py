@@ -34,6 +34,9 @@ _METADATA = {
     "adr-numbers-check": "ADR file names",
     "python-version-check": "every language-level declaration against //:.python-version",
     "secrets-check": "the names of tracked files under secrets/",
+    "ware-registry-check": "the ware registry against the version files and pattern sets it names",
+    "snapshot-version-check": "every registered ware's version file against the snapshot shape",
+    "file-classification-check": "the names of tracked files against the pattern sets",
 }
 
 # Reads code, or builds and tests it. Each value says what it reads.
@@ -44,6 +47,11 @@ _CONTENT = {
         "with the module metadata the gate checks, so it consumes the gate rather than joining it"
     ),
     "no-cgo-check": 'Go source for `import "C"`, and `go list -deps`',
+    "unregistered-publishing-target-check": (
+        "every BUILD file, through `bazel query`, for the targets that publish. Bazel beyond "
+        "`bazel mod` is content work whatever it reads"
+    ),
+    "source-coverage-check": "every BUILD file, through `bazel query`, for each ware's inputs",
     "golangci-lint": "Go source, per module",
     "golangci-lint-all": "its matrix's results",
     "ruff": "Python source",

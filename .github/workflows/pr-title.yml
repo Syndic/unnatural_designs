@@ -1,0 +1,36 @@
+name: PR title
+
+# A pull request's title is the commit main records for it, and the release process reads each
+# ware's minimum bump off those titles (docs/adr/0004). This check reads the PR and nothing in the
+# tree, which is why it is not in ci.yml, and why it has no `push` trigger: there is no title on a
+# push.
+#
+# `edited` is what re-runs it when the title changes. No other workflow lists that type, so an
+# edit re-runs nothing else; //meta/scripts/releases:test_conventional_titles holds that.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+# Supersede in-flight runs for the same PR; see .claude/CLAUDE.md "Superseding CI runs".
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  conventional-pr-title-check:
+    name: Conventional PR title check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: .python-version
+      # Through the environment, never spliced into the command: the title is text the PR's
+      # author wrote.
+      - env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: python3 -m meta.scripts.releases.check_pr_title

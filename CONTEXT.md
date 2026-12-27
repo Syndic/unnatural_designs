@@ -75,6 +75,12 @@ The named set of path patterns matching every checked-in file a ware is built fr
 under it is a change to that ware.
 _Avoid_: input pattern set, input set
 
+**Common file pattern set**:
+The named set of path patterns matching every tracked file that belongs to no ware: CI, repo
+tooling, docs, this repository's own devcontainer. It is disjoint from every ware's source file
+pattern set, so a change under it is a change to no ware.
+_Avoid_: shared set, default set, catch-all
+
 **Snapshot version**:
 The version a ware carries on main and on any branch cut from it other than a release branch. It
 names the highest release main has taken, or `0.0.0` before the first, not the one the commit will

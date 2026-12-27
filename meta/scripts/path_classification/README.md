@@ -10,6 +10,12 @@ Being plain Python also keeps `classify_changed_paths.py` dependency-free under 
 which matters in the job that feeds a required check. The constants carry their own rationale, so
 neither this file nor the workflows restate which paths are in a set.
 
+Two kinds of set live there. Most gate whether a workflow step runs. A ware's *source file pattern
+set* is one of those that [`releases/ware_registry.py`](../releases/ware_registry.py) also names,
+as `BASE` is for the base image; and `COMMON`, the *common file pattern set*, matches the tracked
+files that belong to no ware. `COMMON` is not in `SETS`, so no caller can select it as a gate, and
+it is the one set that does not carry the module's own path, which is `BASE`'s.
+
 `classify_changed_paths.py` and
 [`derived_files/base_image_pin_hook.py`](../derived_files/base_image_pin_hook.py) are its consumers.
 The first turns a three-dot diff into `name=true|false` step outputs for `devcontainer.yml`,
