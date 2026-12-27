@@ -94,6 +94,8 @@ class TestDerivedFileRefreshes(unittest.TestCase):
     def setUpClass(cls):
         cls.workflow = yaml.safe_load(_WORKFLOW.read_text(encoding="utf-8"))
         cls.steps = cls.workflow["jobs"]["re-derive"]["steps"]
+        # `True` is what YAML 1.1 reads a bare `on:` key as.
+        cls.trigger_paths = set(cls.workflow[True]["pull_request"]["paths"])
 
     def runs(self, fragment: str, outputs: dict[str, str]) -> bool:
         condition = job_condition(self.steps[find(self.steps, fragment)])
@@ -104,9 +106,7 @@ class TestDerivedFileRefreshes(unittest.TestCase):
         self.assertEqual(positions, sorted(positions), f"out of order: {fragments}")
 
     def test_go_manifests_trigger_the_workflow(self):
-        # `True` is what YAML 1.1 reads a bare `on:` key as.
-        paths = self.workflow[True]["pull_request"]["paths"]
-        self.assertLessEqual({"**/go.mod", "go.work"}, set(paths))
+        self.assertLessEqual({"**/go.mod", "go.work"}, self.trigger_paths)
 
     def test_every_input_that_restales_the_lock_refreshes_it(self):
         for name, outputs in {"go": _GO_ONLY, "bazel": _BAZEL_ONLY}.items():
@@ -134,8 +134,7 @@ class TestDerivedFileRefreshes(unittest.TestCase):
                 self.assertFalse(self.runs(_UV_LOCK, outputs))
 
     def test_python_manifests_trigger_the_workflow(self):
-        paths = self.workflow[True]["pull_request"]["paths"]
-        self.assertLessEqual({"pyproject.toml", "uv.lock"}, set(paths))
+        self.assertLessEqual({"pyproject.toml", "uv.lock"}, self.trigger_paths)
 
     def test_a_go_change_is_tidied(self):
         for step in (_SETUP_GO, _GO_TIDY):

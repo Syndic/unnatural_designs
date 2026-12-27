@@ -1,21 +1,12 @@
 """Holds renovate.json to lock maintenance for Python only, on an explicit schedule.
 
-Lock maintenance is Renovate re-resolving a lock file with no manifest change behind it. `uv.lock`
-is the one lock here with something to gain: the root `pyproject.toml` pins direct dependencies
-exactly and leaves transitive ones to uv, so a transitive release reaches the lock only when
-something re-resolves it. `renovate-derived-files.yml` does that on every Python PR; maintenance
-covers the stretches with none.
-
 Two things about the setting fail silently, so each gets an assertion:
 
 - **Where it is enabled.** Under `pep621` it reaches `uv.lock` alone. At the top level it reaches
-  every manager with a lock file. `MODULE.bazel.lock` has nothing for it to pick up, since Bazel's
-  version selection does not move to a newer release on its own.
-- **Its schedule.** Left unset it inherits Renovate's default, a window early on Mondays, so a
-  transitive fix waits up to a week. The schedule is written out so the cadence is a decision in
-  this repo and not a default in someone else's.
+  every manager with a lock file.
+- **Its schedule.** Left unset it inherits Renovate's default, a window early on Mondays.
 
-README's "Dependency updates" has the two paths side by side.
+README's "Dependency updates" has what lock maintenance is for here and why it is Python-only.
 """
 
 import json

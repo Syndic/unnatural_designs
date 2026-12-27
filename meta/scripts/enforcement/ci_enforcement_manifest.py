@@ -215,7 +215,7 @@ NOT_REQUIRED: Final = {
         "it. Gated to a push or a manual run on main, so it never reports on a PR at all."
     ),
     "Re-derive lock files": (
-        "Automated task: regenerates the derived files Mend-hosted Renovate cannot and commits "
+        "Automated task: settles the derived files a Renovate PR leaves behind and commits "
         "them back to the PR. Gated to renovate[bot], and its workflow keeps a trigger-level "
         "`paths:` — which stays legal only while nothing requires it."
     ),

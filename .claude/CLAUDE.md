@@ -465,8 +465,7 @@ package it is bumping — and commits them back to the PR via a dedicated GitHub
   direct bump arrives with the transitive releases current when it is made. Renovate's lock
   maintenance (`pep621` only, in `renovate.json`) re-resolves between those PRs, so a transitive
   release does not wait for one. A bump uv cannot resolve fails the step and so the job, with
-  nothing committed; there is no review to file or dismiss. README's "Dependency updates" has why
-  the pins are exact.
+  nothing committed. README's "Dependency updates" has why the pins are exact.
 - **`.bazelversion` invalidates the lock too.** `MODULE.bazel.lock`'s `lockFileVersion` (and the
   shape of its recorded extensions) tracks the bazel release, so a Renovate bazel bump leaves the
   committed lock stale. Builds don't notice — `--lockfile_mode=update` rewrites in memory and stays

@@ -325,7 +325,7 @@ Three jobs gate nothing for a different reason: they are automated tasks rather 
 on the repo's behalf instead of verifying it. That is not what makes them non-blocking - an
 automated task can be required - it is that each one is gated to a situation no ordinary PR is in.
 `Publish the shared base image` pushes the image to GHCR where `Syndic/.dotfiles` expects it,
-`Re-derive lock files` regenerates what Mend-hosted Renovate cannot and commits it back to the PR,
+`Re-derive lock files` settles the derived files a Renovate PR leaves behind and commits them back,
 and `Request a Renovate run` ticks the Dependency Dashboard box after an automerge. That is also
 why `renovate-derived-files.yml` may keep a trigger-level `paths:` where a required check's
 workflow may not.
@@ -630,8 +630,9 @@ instead of merging quietly.
 - **Direct dependencies are pinned exactly** in the root [`pyproject.toml`](pyproject.toml): `==`
   and a full version. Renovate rewrites a specifier only when a release falls outside it, so under
   a `>=` range it proposes nothing and the dependency moves only when something happens to re-lock.
-  An exact pin makes every release a PR, with its changelog, that bumps `pyproject.toml` and
-  `uv.lock` together. A pin uv cannot resolve fails `Module completeness check`, whose
+  Under an exact pin every release becomes a Renovate proposal that carries its changelog and
+  bumps `pyproject.toml` and `uv.lock` together — in the batched non-major PR for a minor or
+  patch, on its own for a major. A pin uv cannot resolve fails `Module completeness check`, whose
   `uv lock --check` is what keeps it out of `main`.
 - **Transitive dependencies are not pinned there.** uv picks them and `uv.lock` records them, so
   they move only when the lock is re-resolved. The helper's `uv lock --upgrade` does that on every

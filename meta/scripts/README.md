@@ -25,8 +25,8 @@ exists and has a `__main__` guard.
 
 **`uv run` or a bare `python3`.** A module whose imports reach a third-party package — PyYAML
 through [`common/workflows.py`](common/workflows.py), say — runs under `uv run`, with `--frozen` to
-use the committed lock as-is. Every other module runs on a bare `python3`, so the job that runs it needs no dependency
-install.
+use the committed lock as-is. Every other module runs on a bare `python3`, so the job that runs it
+needs no dependency install.
 
 **A test with "no script half"** is a guard on its own: most guards here are a module plus the
 test covering it, and one with no module beside it holds the tree to its rule from the test itself.
