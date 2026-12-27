@@ -51,7 +51,6 @@ COMMON = (
     r"^go\.work(\.sum)?$",
     r"^pyproject\.toml$",
     r"^uv\.lock$",
-    r"^requirements_lock\.txt$",
     r"^renovate\.json$",
     # Code this repository builds and publishes nothing from.
     r"^(apps|infra|libs|platforms|secrets|services|tools|workbench)/",
