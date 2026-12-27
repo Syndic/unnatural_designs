@@ -45,7 +45,6 @@
       "**/go.mod",
       "**/pyproject.toml",
       "uv.lock",
-      "requirements_lock.txt",
       ".github/workflows/*.yml",
       "**/.golangci.yml"
     ],

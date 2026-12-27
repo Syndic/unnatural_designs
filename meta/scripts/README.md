@@ -11,7 +11,7 @@ modules' rationale; what every package shares is below.
 | [`enforcement/`](enforcement/README.md)         | What `main` requires, and the guards holding workflows and the live repository to it                |
 | [`scan_completeness/`](scan_completeness/README.md) | Reports that fail when a scanner or `bazel coverage` read less than the tree holds             |
 | [`derived_files/`](derived_files/README.md)     | Regenerating files derived from others: Go module lists, the devcontainer base-image pin            |
-| [`renovate/`](renovate/README.md)               | Ratifying Renovate's proposals, and requesting a Renovate run                                       |
+| [`renovate/`](renovate/README.md)               | Requesting a Renovate run, and guards on `renovate.json`                                            |
 | `smoke_py/`                                     | A transient `py_test` proving the Python plumbing chain (below)                                     |
 
 **Run as modules, from the repository root.** Every caller invokes
@@ -25,8 +25,7 @@ exists and has a `__main__` guard.
 
 **`uv run` or a bare `python3`.** A module whose imports reach a third-party package — PyYAML
 through [`common/workflows.py`](common/workflows.py), say — runs under `uv run`, with `--frozen` to
-use the committed lock as-is everywhere but `renovate-derived-files.yml`'s ratify step, whose job is
-re-locking. Every other module runs on a bare `python3`, so the job that runs it needs no dependency
+use the committed lock as-is. Every other module runs on a bare `python3`, so the job that runs it needs no dependency
 install.
 
 **A test with "no script half"** is a guard on its own: most guards here are a module plus the
@@ -36,6 +35,6 @@ test covering it, and one with no module beside it holds the tree to its rule fr
 each finding into a Problems-panel entry with a squiggle at the offending line.
 
 `smoke_py/` is a transient `py_test` that proves the end-to-end Python plumbing chain
-(`pyproject.toml` → `uv.lock` → `requirements_lock.txt` → `pip.parse` →
+(`pyproject.toml` → `uv.lock` → `pip.parse` →
 `@unnatural_designs_pypi//...`) by importing `requests` and asserting it loads. Slated for deletion
 once gazelle_python is wired (see [#239](https://github.com/Syndic/unnatural_designs/issues/239)).

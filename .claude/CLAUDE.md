@@ -439,25 +439,34 @@ configuration that runs CodeQL with no workflow file in the repo. Load-bearing f
 
 ## Renovate auto-commit helper (`Renovate helper` app)
 
-`.github/workflows/renovate-derived-files.yml` regenerates the derived files Renovate can't
-(Mend-hosted Renovate can't run `uv lock`, `bazel mod deps`, or `go mod tidy`/`go work sync` —
-the `allowedUnsafeExecutions` gate) and commits them back to the PR via a dedicated GitHub App,
-the `Renovate helper`. Load-bearing facts:
+`.github/workflows/renovate-derived-files.yml` settles the derived files a Renovate PR leaves
+behind — Renovate does not run `bazel mod deps` (Mend-hosted Renovate's `allowedUnsafeExecutions`
+gate), `go mod tidy`/`go work sync` or `devcontainer upgrade`, and updates `uv.lock` only for the
+package it is bumping — and commits them back to the PR via a dedicated GitHub App, the
+`Renovate helper`. Load-bearing facts:
 
 - **Why an app, not `GITHUB_TOKEN`.** The commit goes through the `commit-file-via-app` action
   (see the section above), whose `createCommitOnBranch` mutation is web-flow-signed — satisfying
   branch protection — and is attributed to the app, so the push retriggers required status checks.
   A `GITHUB_TOKEN`-authored push suppresses downstream check runs; don't switch to it.
-- **uv and Go before Bazel, one commit.** `MODULE.bazel.lock`'s `facts` record what two other
-  toolchains settle: the artifact hashes `pip.parse` resolves from `requirements_lock.txt`, and the
-  version and `.mod` hash of each Go module gazelle's `go_deps` needs. So the workflow settles
-  `requirements_lock.txt` (uv) and the Go files (tidy/sync) before regenerating `MODULE.bazel.lock`
-  (`bazel mod deps`), and commits them all in one mutation — separate workflows couldn't order the
-  steps and would race on `expectedHeadOid`. A `go.mod` or `go.work` change always triggers the
-  Bazel refresh; a Python PR triggers it only when it actually moves `requirements_lock.txt` from
-  the merge base (a pyproject-only edit that re-resolves the same is a no-op).
+- **Go before Bazel, one commit.** `MODULE.bazel.lock`'s `facts` record the version and `.mod` hash
+  of each Go module gazelle's `go_deps` needs. So the workflow settles the Go files (tidy/sync)
+  before regenerating `MODULE.bazel.lock` (`bazel mod deps`), and commits every derived file in one
+  mutation — separate workflows couldn't order the steps and would race on `expectedHeadOid`. A
+  `go.mod` or `go.work` change always triggers the Bazel refresh.
   `//meta/scripts/derived_files:test_renovate_derived_files_workflow` holds the order and the
   conditions.
+- **Python is independent of the Bazel lock.** `pip.parse` reads `uv.lock` directly — every
+  artifact's URL and hash come from it — so `MODULE.bazel.lock` records nothing about Python
+  packages, and a Python change neither needs nor triggers the Bazel refresh. The uv step shares
+  the job only so a grouped PR settles in one commit.
+- **`uv lock --upgrade`, and it overlaps lock maintenance on purpose.** Direct dependencies are
+  pinned exactly in the root `pyproject.toml`, so an upgrade can move only the transitive set: a
+  direct bump arrives with the transitive releases current when it is made. Renovate's lock
+  maintenance (`pep621` only, in `renovate.json`) re-resolves between those PRs, so a transitive
+  release does not wait for one. A bump uv cannot resolve fails the step and so the job, with
+  nothing committed; there is no review to file or dismiss. README's "Dependency updates" has why
+  the pins are exact.
 - **`.bazelversion` invalidates the lock too.** `MODULE.bazel.lock`'s `lockFileVersion` (and the
   shape of its recorded extensions) tracks the bazel release, so a Renovate bazel bump leaves the
   committed lock stale. Builds don't notice — `--lockfile_mode=update` rewrites in memory and stays
@@ -474,8 +483,8 @@ the `Renovate helper`. Load-bearing facts:
   in each `go.work` member, then `go work sync`, and adds the touched go.mod/go.sum plus
   `go.work.sum` to the single commit. The tidy/sync target lists come from
   `meta/scripts/derived_files/go_derived_files.py` (`--what modules|files`), which reads `go.work`'s
-  `use` directives — so a module added to the workspace is picked up with no workflow edit. Unlike
-  the uv path, there's no "conflict" review: a bump `go mod tidy` can't settle just fails the job.
+  `use` directives — so a module added to the workspace is picked up with no workflow edit. A bump
+  `go mod tidy` can't settle fails the job.
   `MODULE.bazel` is *not* in this set — its `use_repo` tracks only direct imports, which a version
   bump leaves unchanged.
 - **The devcontainer base-image pin rides it too.** `.devcontainer/Dockerfile`'s `FROM` digest is
@@ -489,9 +498,8 @@ the `Renovate helper`. Load-bearing facts:
   grouped PR settles in one `expectedHeadOid` mutation. Needs no Docker (OCI metadata only), so the
   cost is an npm install of the CLI. The lock's derived-file contract, and why the references must
   be full semver and carry no digests, live in the devcontainer plumbing section.
-- **App permissions.** `Contents: read & write` (commit) and `Pull requests: read & write` (to file
-  and dismiss the `REQUEST_CHANGES` reviews the ratify step raises on an unresolvable bump). Set in
-  the app's GitHub settings; no code.
+- **App permissions.** `Contents: read & write` (commit). Set in the app's GitHub settings; no
+  code.
 - **`gitIgnoredAuthors` is an exact-string match.** `renovate.json` lists the helper bot's
   commit-author email so Renovate doesn't treat the auto-commit as a user edit — which would
   suppress its own follow-up rebases/bumps on that branch. Renovate matches by exact string (a
@@ -501,7 +509,7 @@ the `Renovate helper`. Load-bearing facts:
 **If the app is recreated:** wait for the next Renovate PR where the auto-commit fires, read the new
 author email
 (`gh api repos/Syndic/unnatural_designs/pulls/<n>/commits --jq '.[].commit.author.email'`), update
-`gitIgnoredAuthors` in `renovate.json`, and re-grant the two permissions above. Until that lands
+`gitIgnoredAuthors` in `renovate.json`, and re-grant the permission above. Until that lands
 Renovate reacts to the helper's commits as user edits — visible, not load-bearing.
 
 ## Renovate run after automerge

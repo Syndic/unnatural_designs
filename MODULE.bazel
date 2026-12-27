@@ -75,22 +75,18 @@ python.toolchain(
 )
 
 # Materialise the third-party Python deps locked by uv. The chain is:
-#   pyproject.toml  →  uv.lock  →  requirements_lock.txt  →  pip.parse  →  @unnatural_designs_pypi//...
-# uv.lock is the source of truth; requirements_lock.txt is its `uv export`
-# projection (pip.parse still requires a requirements.txt-format input — see
-# https://github.com/Syndic/unnatural_designs/issues/240). A pre-commit
-# hook keeps the two in sync; see `uv-lock-fresh` in .pre-commit-config.yaml.
-# The export deliberately keeps `--hash` entries: pip.parse uses them to verify
-# the exact artifact uv resolved against. Without hashes it round-trips to
-# PyPI's Simple API at fetch time and accepts any wheel ever uploaded under the
-# pinned version — strictly weaker provenance for no gain.
+#   pyproject.toml  →  uv.lock  →  pip.parse  →  @unnatural_designs_pypi//...
+# uv.lock is the only Python lock, and pip.parse reads it directly: every artifact's URL and
+# sha256 come from it, so nothing here asks PyPI what a version resolves to, and
+# MODULE.bazel.lock records nothing about Python packages. The hub covers the whole workspace —
+# a member's third-party dependencies as well as the root's.
 pip = use_extension("@rules_python//python/extensions:pip.bzl", "pip")
 pip.parse(
     # Non-reserved hub name: rules_python reserves the bare "pypi" hub and warns it
     # will auto-rename to "<module>_pypi" in a future release, so we adopt that name now.
     hub_name = "unnatural_designs_pypi",
     python_version = "3.15",
-    requirements_lock = "//:requirements_lock.txt",
+    uv_lock = "//:uv.lock",
 )
 use_repo(pip, "unnatural_designs_pypi")
 

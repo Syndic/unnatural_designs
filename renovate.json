@@ -62,6 +62,12 @@
       ]
     }
   ],
+  "pep621": {
+    "lockFileMaintenance": {
+      "enabled": true,
+      "schedule": [ "at any time" ]
+    }
+  },
   "packageRules": [
     {
       "matchManagers": [ "custom.regex", "devcontainer", "pyenv", "pep621" ],

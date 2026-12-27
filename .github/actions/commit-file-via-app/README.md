@@ -22,7 +22,7 @@ Breaking either requires preserving compatibility or updating all consumers in l
 ## Known consumers (all `@main`)
 
 - [`renovate-derived-files.yml`](../../workflows/renovate-derived-files.yml) (this repo) — commits
-  `uv.lock`, `requirements_lock.txt`, and `MODULE.bazel.lock` in a single invocation
+  `uv.lock`, `MODULE.bazel.lock` and the other derived files in a single invocation
 - `Syndic/.dotfiles` — `.github/workflows/renovate-devcontainer-lock.yml`
 
 ## Self-test

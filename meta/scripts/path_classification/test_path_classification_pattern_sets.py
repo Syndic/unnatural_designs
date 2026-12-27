@@ -245,15 +245,12 @@ class TestCommitFileViaAppSet(unittest.TestCase):
 
 
 class TestPythonAndGoSets(unittest.TestCase):
-    def test_requirements_lock_is_python_not_bazel(self):
-        # Whether a Python change also refreshes the Bazel lock is decided later, on whether
-        # requirements_lock.txt actually moved.
-        self.assertEqual(fires("requirements_lock.txt"), {"python"})
-
     def test_nested_pyproject(self):
         self.assertEqual(fires("apps/foo/pyproject.toml"), {"python"})
 
-    def test_uv_lock(self):
+    def test_uv_lock_is_python_not_bazel(self):
+        # A Python change never refreshes the Bazel lock, so it must not reach the `bazel` set —
+        # which would also publish a base image it cannot have changed.
         self.assertEqual(fires("uv.lock"), {"python"})
 
     def test_decoy_uv_lock_backup(self):
@@ -296,7 +293,7 @@ _SAMPLE_PATHS = (
     ".github/workflows/ci.yml",
     ".github/actions/commit-file-via-app/action.yml",
     ".github/workflows/commit-file-via-app-selftest.yml",
-    "requirements_lock.txt",
+    "uv.lock",
     "apps/foo/pyproject.toml",
     "tools/net/go.mod",
     "go.work",

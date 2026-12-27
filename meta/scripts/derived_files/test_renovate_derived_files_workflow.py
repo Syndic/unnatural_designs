@@ -1,9 +1,10 @@
-"""Holds renovate-derived-files.yml to when, and in what order, it refreshes MODULE.bazel.lock.
+"""Holds renovate-derived-files.yml to what it refreshes, when, and in what order.
 
-The lock's `facts` record what requirements_lock.txt and the Go module files resolve to, so the
-refresh has to run when either moved, and after the step that settles each. The base-image pin is
-re-derived after the refresh in turn, so the image is built against the settled lock. The workflow
-runs only on Renovate's PRs, so breaking any of that shows up on none of ours.
+MODULE.bazel.lock's `facts` record what the Go module files resolve to, so its refresh has to run
+when they moved, and after the step that settles them. The base-image pin is re-derived after the
+refresh in turn, so the image is built against the settled lock. A Python change re-resolves
+uv.lock and stops there: pip.parse reads uv.lock itself, so nothing about it is in the Bazel lock.
+The workflow runs only on Renovate's PRs, so breaking any of that shows up on none of ours.
 
 Conditions are evaluated against the outputs a kind of PR produces rather than compared as text, so
 rewording one is free and changing what it means is not.
@@ -19,8 +20,8 @@ from meta.scripts.common.workflows import job_condition
 _WORKFLOW = RUNFILES_ROOT / ".github/workflows/renovate-derived-files.yml"
 
 # Each step by the one thing that makes it that step: a fragment of its `uses:` or `run:`.
-_RATIFY = "meta.scripts.renovate.ratify_renovate_proposals"
-_LOCK_MOVED = "-- requirements_lock.txt"
+_SETUP_UV = "astral-sh/setup-uv@"
+_UV_LOCK = "uv lock"
 _SETUP_GO = "actions/setup-go@"
 _GO_TIDY = "go mod tidy"
 _GO_SYNC = "go work sync"
@@ -30,14 +31,9 @@ _IMAGE_PIN = "meta.scripts.derived_files.sync_base_image_pin"
 _COMMIT = "actions/commit-file-via-app"
 
 # What the steps read, for each kind of PR. An output that is absent reads as empty, as on GitHub.
-_CONFLICTS = "steps.ratify.outputs.conflicts"
 _GO_ONLY = {"steps.changed.outputs.go": "true"}
 _BAZEL_ONLY = {"steps.changed.outputs.bazel": "true"}
-_PYTHON_LOCK_MOVED = {
-    "steps.changed.outputs.python": "true",
-    "steps.lock.outputs.moved": "true",
-}
-_PYTHON_LOCK_UNMOVED = _PYTHON_LOCK_MOVED | {"steps.lock.outputs.moved": "false"}
+_PYTHON_ONLY = {"steps.changed.outputs.python": "true"}
 
 
 def find(steps: list[dict], fragment: str) -> int:
@@ -93,7 +89,7 @@ class TestHolds(unittest.TestCase):
             holds("a.x != 'true'", {})
 
 
-class TestBazelLockRefresh(unittest.TestCase):
+class TestDerivedFileRefreshes(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.workflow = yaml.safe_load(_WORKFLOW.read_text(encoding="utf-8"))
@@ -113,17 +109,33 @@ class TestBazelLockRefresh(unittest.TestCase):
         self.assertLessEqual({"**/go.mod", "go.work"}, set(paths))
 
     def test_every_input_that_restales_the_lock_refreshes_it(self):
-        for name, outputs in {
-            "go": _GO_ONLY,
-            "bazel": _BAZEL_ONLY,
-            "python, lock moved": _PYTHON_LOCK_MOVED,
-        }.items():
+        for name, outputs in {"go": _GO_ONLY, "bazel": _BAZEL_ONLY}.items():
             for step in (_SETUP_BAZEL, _LOCK_REFRESH):
                 with self.subTest(changed=name, step=step):
                     self.assertTrue(self.runs(step, outputs))
 
-    def test_a_python_change_that_leaves_its_lock_alone_does_not_refresh(self):
-        self.assertFalse(self.runs(_LOCK_REFRESH, _PYTHON_LOCK_UNMOVED))
+    def test_a_python_change_does_not_refresh_the_bazel_lock(self):
+        for step in (_SETUP_BAZEL, _LOCK_REFRESH):
+            with self.subTest(step=step):
+                self.assertFalse(self.runs(step, _PYTHON_ONLY))
+
+    def test_a_python_change_upgrades_uv_lock(self):
+        for step in (_SETUP_UV, _UV_LOCK):
+            with self.subTest(step=step):
+                self.assertTrue(self.runs(step, _PYTHON_ONLY))
+        # `--upgrade` is what brings the transitive set along; a plain `uv lock` keeps every
+        # version the manifest still allows.
+        command = self.steps[find(self.steps, _UV_LOCK)]["run"].split()
+        self.assertEqual(command, ["uv", "lock", "--upgrade"])
+
+    def test_only_a_python_change_touches_uv_lock(self):
+        for name, outputs in {"go": _GO_ONLY, "bazel": _BAZEL_ONLY}.items():
+            with self.subTest(changed=name):
+                self.assertFalse(self.runs(_UV_LOCK, outputs))
+
+    def test_python_manifests_trigger_the_workflow(self):
+        paths = self.workflow[True]["pull_request"]["paths"]
+        self.assertLessEqual({"pyproject.toml", "uv.lock"}, set(paths))
 
     def test_a_go_change_is_tidied(self):
         for step in (_SETUP_GO, _GO_TIDY):
@@ -133,27 +145,29 @@ class TestBazelLockRefresh(unittest.TestCase):
     def test_the_image_pin_follows_the_bazel_manifests_only(self):
         # Go and Python cannot move the image, and its publish gate does not fire for them.
         self.assertTrue(self.runs(_IMAGE_PIN, _BAZEL_ONLY))
-        for name, outputs in {"go": _GO_ONLY, "python": _PYTHON_LOCK_MOVED}.items():
+        for name, outputs in {"go": _GO_ONLY, "python": _PYTHON_ONLY}.items():
             with self.subTest(changed=name):
                 self.assertFalse(self.runs(_IMAGE_PIN, outputs))
 
-    def test_a_ratify_conflict_skips_every_step(self):
-        everything = _GO_ONLY | _BAZEL_ONLY | _PYTHON_LOCK_MOVED | {_CONFLICTS: "requests"}
-        for step in (_SETUP_GO, _GO_TIDY, _SETUP_BAZEL, _LOCK_REFRESH, _IMAGE_PIN, _COMMIT):
-            with self.subTest(step=step):
-                self.assertFalse(self.runs(step, everything))
+    def test_the_commit_is_unconditional(self):
+        # Every refresh step gates itself, and the action skips a path with no diff. A condition
+        # here could only drop a refresh that ran. A step that fails still stops the job before
+        # this one, which is how a bump uv cannot resolve commits nothing.
+        self.assertIsNone(job_condition(self.steps[find(self.steps, _COMMIT)]))
 
     def test_the_refresh_follows_what_it_reads(self):
-        self.assert_order(_RATIFY, _LOCK_MOVED, _SETUP_BAZEL, _LOCK_REFRESH)
-        self.assert_order(_SETUP_GO, _GO_TIDY, _GO_SYNC, _LOCK_REFRESH)
+        self.assert_order(_SETUP_GO, _GO_TIDY, _GO_SYNC, _SETUP_BAZEL, _LOCK_REFRESH)
 
     def test_the_image_pin_follows_the_refresh(self):
         self.assert_order(_LOCK_REFRESH, _IMAGE_PIN)
 
-    def test_the_refreshed_lock_is_committed(self):
+    def test_the_refreshed_locks_are_committed(self):
+        self.assert_order(_SETUP_UV, _UV_LOCK, _COMMIT)
         self.assert_order(_LOCK_REFRESH, _IMAGE_PIN, _COMMIT)
-        commit = self.steps[find(self.steps, _COMMIT)]
-        self.assertIn("MODULE.bazel.lock", commit["with"]["file-paths"].split())
+        committed = self.steps[find(self.steps, _COMMIT)]["with"]["file-paths"].split()
+        for path in ("uv.lock", "MODULE.bazel.lock"):
+            with self.subTest(path=path):
+                self.assertIn(path, committed)
 
 
 if __name__ == "__main__":

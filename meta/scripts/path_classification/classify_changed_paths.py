@@ -18,7 +18,7 @@ Three decisions live here so every caller inherits them:
     only by review. The module is now the single definition and callers select from it.
 
 Pure functions carry the logic and the tests exercise them without git or the Actions
-environment — the same split as ratify_renovate_proposals.py.
+environment.
 
 Usage:
   python3 -m meta.scripts.path_classification.classify_changed_paths --base <ref-or-sha> \\

@@ -32,10 +32,10 @@ SETS_MODULE = (r"^meta/scripts/path_classification/path_classification_pattern_s
 # the `devcontainers_base_debian` oci.pull it sits on, plus the rules_oci / rules_pkg versions that
 # lay it out.
 #
-# Not every input that invalidates the lock is here. Its `facts` also record what
-# requirements_lock.txt and the Go module files resolve to, and that workflow refreshes the lock for
-# those on its own conditions. Adding them to this set would add them to `BASE`, and every Go or
-# Python bump would publish a base image it cannot have changed.
+# Not every input that invalidates the lock is here. Its `facts` also record what the Go module
+# files resolve to, and that workflow refreshes the lock for those on its own condition. Adding them
+# to this set would add them to `BASE`, and every Go bump would publish a base image it cannot have
+# changed.
 #
 # MODULE.bazel is deliberately matched whole-file rather than grepped for the pull's name. It moves
 # on roughly 1 in 6 commits here and most of those cannot touch the image, so the false positives
@@ -82,14 +82,12 @@ CHANGED = (
     *BASE,
 )
 
-# Python manifests Renovate can move. Whether a Python change ALSO needs a Bazel lock refresh is
-# decided later, on whether requirements_lock.txt actually moved — a pyproject-only edit that
-# re-resolves the same leaves MODULE.bazel.lock's pip `facts` valid. `(^|/)` rather than `^`: a
-# workspace member's pyproject.toml lives at depth.
+# Python files Renovate can move: a manifest on a version bump, uv.lock on lock maintenance. Neither
+# needs a Bazel lock refresh — pip.parse reads uv.lock itself and records nothing about it in
+# MODULE.bazel.lock. `(^|/)` rather than `^`: a workspace member's pyproject.toml lives at depth.
 PYTHON = (
     r"(^|/)pyproject\.toml$",
     r"(^|/)uv\.lock$",
-    r"(^|/)requirements_lock\.txt$",
     *SETS_MODULE,
 )
 

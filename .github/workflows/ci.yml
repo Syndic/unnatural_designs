@@ -56,7 +56,7 @@ jobs:
   # config-file reachability + workflow matrix consistency. Python-only:
   # root pyproject.toml has the required tool sections, every per-project
   # pyproject is covered by [tool.uv.workspace].members, and
-  # requirements_lock.txt is fresh relative to uv.lock. uv is needed for the
+  # uv.lock still satisfies pyproject.toml. uv is needed for the
   # last check — setup-uv brings both uv and a 3.14 Python interpreter.
   modules-check:
     name: Module completeness check

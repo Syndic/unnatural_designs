@@ -5,8 +5,7 @@
 #      the repo resolve against a single shared lock graph.
 #   2. Hold repo-wide tool config (ruff, ty) — one canonical home, mirrored by
 #      per-project overrides only when needed.
-#   3. Carry deps used by repo-level scripts (`packaging` for
-#      meta/scripts/renovate/ratify_renovate_proposals.py, `pyyaml` for
+#   3. Carry deps used by repo-level scripts (`pyyaml` for
 #      meta/scripts/common/workflows.py) and the temporary smoke target.
 #
 # `members = []` is intentional. The existing `tools/` subdirs are Go modules,
@@ -24,20 +23,20 @@ description = "Workspace root for the unnatural_designs monorepo. Not a publishe
 # bumped at all. This root is `package = false`; a published member must NOT copy the
 # shape. See README, "The Python language level".
 requires-python = "==3.15.*"
+# Direct dependencies are pinned exactly (`==` and a full version). Renovate rewrites a
+# specifier only when a release falls outside it, so an exact pin is what makes every release a
+# PR with its own changelog; under a `>=` range it proposes nothing. Transitive dependencies are
+# deliberately absent: uv picks them and uv.lock records them. README's "Dependency updates" has
+# how the two kinds move.
 dependencies = [
-    # pep440 version comparison for meta/scripts/renovate/ratify_renovate_proposals.py.
-    # The script ratifies Renovate's Python dep-bump proposals via uv; comparing
-    # resolved vs. proposed versions reliably needs proper pep440 semantics rather
-    # than lexical string compare.
-    "packaging>=24.0",
     # YAML parsing for meta/scripts/common/workflows.py, which reads CI matrices and step inputs
     # out of .github/workflows/ and .github/actions/. Regex over YAML both missed flow style and
     # fired on ordinary keys outside the construct it meant, so the checks parse instead of
     # matching.
-    "pyyaml>=6.0",
+    "pyyaml==6.0.5",
     # TODO: delete this dep along with the meta/scripts/smoke_py smoke target once the
     # pip.parse chain has been verified end-to-end.
-    "requests>=2.32",
+    "requests==2.34.2",
 ]
 
 [tool.uv]
