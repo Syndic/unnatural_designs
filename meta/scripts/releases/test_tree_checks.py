@@ -2,17 +2,18 @@
 file classification. Each fails on a fixture that breaks it; the real tree is CI's to run them on,
 except where a test below says it reads the real registry or sets."""
 
-import re
 import tempfile
 import unittest
 from pathlib import Path
 
-from meta.scripts.path_classification.path_classification_pattern_sets import BASE, COMMON, SETS
+from meta.scripts.path_classification.common_file_pattern_set import COMMON
+from meta.scripts.path_classification.path_classification_pattern_sets import BASE, SETS
 from meta.scripts.releases import (
     check_file_classification,
     check_snapshot_versions,
     check_ware_registry,
 )
+from meta.scripts.releases.sources import matches
 from meta.scripts.releases.ware_registry import WARES, Ware
 
 _IMAGE = Ware("images/base", "images/base/VERSION", "image", "//images/base:push")
@@ -147,8 +148,8 @@ class TestTheRealRegistry(unittest.TestCase):
         # version commit would read as touching no ware.
         for ware in WARES:
             with self.subTest(ware=ware.name):
-                self.assertTrue(any(re.search(p, ware.version_file) for p in SETS[ware.source_set]))
-                self.assertFalse(any(re.search(p, ware.version_file) for p in COMMON))
+                self.assertTrue(matches(ware.version_file, SETS[ware.source_set]))
+                self.assertFalse(matches(ware.version_file, COMMON))
 
 
 if __name__ == "__main__":

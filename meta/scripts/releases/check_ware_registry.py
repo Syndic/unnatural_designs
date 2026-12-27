@@ -18,9 +18,7 @@ from pathlib import Path
 from meta.scripts.common.workspace import exit_status, workspace_root
 from meta.scripts.path_classification.path_classification_pattern_sets import SETS
 from meta.scripts.releases import versions
-from meta.scripts.releases.ware_registry import WARES, Ware
-
-_REGISTRY = "meta/scripts/releases/ware_registry.py"
+from meta.scripts.releases.ware_registry import REGISTRY, WARES, Ware
 
 
 def findings(root: Path, wares: Iterable[Ware], sets: Mapping[str, tuple[str, ...]]) -> list[str]:
@@ -29,18 +27,18 @@ def findings(root: Path, wares: Iterable[Ware], sets: Mapping[str, tuple[str, ..
     seen: set[str] = set()
     for ware in wares:
         if ware.name in seen:
-            found.append(f"{_REGISTRY}:1: ware `{ware.name}` is registered more than once")
+            found.append(f"{REGISTRY}:1: ware `{ware.name}` is registered more than once")
         seen.add(ware.name)
         if not (root / ware.name).is_dir():
             found.append(
-                f"{_REGISTRY}:1: ware `{ware.name}` is named for a directory that does not exist"
+                f"{REGISTRY}:1: ware `{ware.name}` is named for a directory that does not exist"
             )
         version = versions.read(root / ware.version_file)
         if isinstance(version, str):
             found.append(f"{ware.version_file}:1: ware `{ware.name}`'s version file {version}")
         if ware.source_set not in sets:
             found.append(
-                f"{_REGISTRY}:1: ware `{ware.name}` names source file pattern set "
+                f"{REGISTRY}:1: ware `{ware.name}` names source file pattern set "
                 f"`{ware.source_set}`, which does not exist"
             )
     return found

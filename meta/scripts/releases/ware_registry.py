@@ -17,6 +17,9 @@ from __future__ import annotations
 
 from typing import Final, NamedTuple
 
+# This module, as a path: what a finding about a registration points at.
+REGISTRY: Final = "meta/scripts/releases/ware_registry.py"
+
 
 class Ware(NamedTuple):
     """One ware's registration."""

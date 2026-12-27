@@ -7,7 +7,7 @@ what is here and decide nothing themselves.
 
 [`ware_registry.py`](ware_registry.py) is the registry: constants and nothing else, one record per
 ware. A ware's source file pattern set is named there and defined in
-[`path_classification/`](../path_classification/README.md), beside the common file pattern set.
+[`path_classification/`](../path_classification/README.md), as is the common file pattern set.
 
 | Module                         | Holds                                                                                   | CI job                                 |
 | ------------------------------ | --------------------------------------------------------------------------------------- | -------------------------------------- |
@@ -24,8 +24,11 @@ nothing in the tree, so it has a workflow of its own, `pr-title.yml`, with no `p
 
 `check_snapshot_versions.py` cannot hold on a release branch, which carries exact versions, and its
 job is required, so it may not be skipped by a job-level `if:`. The job runs
-[`branch_kinds.py`](branch_kinds.py) first and its steps read the kind that prints: the check runs
-unless the kind is `release` or `ebf`, and otherwise a step writes "not applicable" to the summary.
+[`branch_kinds.py`](branch_kinds.py) first, which writes a step output, `kind`: `release` for a
+release branch cut from main, `ebf` for an EBF release branch, `other` for anything else. The
+steps after it read that output. The check runs unless the kind is `release` or `ebf`, and
+otherwise a step writes "not applicable" to the summary. The check's condition is the negative
+one, so a kind that was never written runs the check.
 `test_branch_kinds.py` holds the two conditions to being complements.
 
 [`conventional_titles.py`](conventional_titles.py) maps a title to a change kind, and

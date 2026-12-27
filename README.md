@@ -377,14 +377,15 @@ process reads, and the checks that keep it true.
   On `main` it is a snapshot version, `X.Y.Z+snapshot`, naming the highest release `main` has
   taken, or `0.0.0` before the first.
 - **Every tracked file is a ware's or common.** A ware's source file pattern set matches what it is
-  built from, and the common file pattern set, `COMMON`, matches the files that belong to no ware.
-  Both live in
-  [`path_classification_pattern_sets.py`](meta/scripts/path_classification/path_classification_pattern_sets.py).
+  built from, and the common file pattern set, `COMMON` in
+  [`common_file_pattern_set.py`](meta/scripts/path_classification/common_file_pattern_set.py),
+  matches the files that belong to no ware.
   A new top-level directory or root file fails `File classification check` until it is added to
   one of them.
 - **A PR's title is conventional**: `type(scope)!: description`, with the scope and `!` optional
-  and the type one of `build`, `chore`, `ci`, `docs`, `feat`, `fix`, `perf`, `refactor`, `revert`,
-  `style` and `test`. PRs land by squash, so the title is the commit `main` records, and a ware's
+  and the type one of `TYPES` in
+  [`conventional_titles.py`](meta/scripts/releases/conventional_titles.py), which a refused title's
+  error also lists. PRs land by squash, so the title is the commit `main` records, and a ware's
   next release may not bump by less than the titles since its last one call for: `!` is a breaking
   change, `feat` a feature, anything else an other change. `renovate.json` sets
   `semanticCommits` so Renovate's titles pass.

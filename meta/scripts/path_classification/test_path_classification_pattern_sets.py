@@ -18,7 +18,6 @@ from meta.scripts.path_classification.path_classification_pattern_sets import (
     BASE,
     BAZEL,
     CHANGED,
-    COMMON,
     SETS,
     SETS_MODULE,
 )
@@ -43,17 +42,6 @@ _SELFTEST = {"commit_file_via_app"}
 # every set carrying a pattern matching no file in the tree, and the suite green. The import
 # tracks the rename, so this does too.
 _SETS_MODULE = pattern_sets.__name__.replace(".", "/") + ".py"
-
-
-# The sets that do not carry `SETS_MODULE`, one reason each. Data rather than a narrower assertion,
-# so a second cannot be added without appearing here.
-_NOT_SELF_CARRYING = {
-    "COMMON": (
-        "it has to be disjoint from every ware's source file pattern set, and the module is in "
-        "`BASE`. It gates no check: `File classification check` reads it on every commit, over "
-        "every tracked file, so no edit to it can stand that check down."
-    ),
-}
 
 
 def declared_sets() -> dict[str, tuple[str, ...]]:
@@ -83,8 +71,6 @@ class TestEverySetCarriesTheModuleThatDefinesIt(unittest.TestCase):
 
     def test_every_declared_set_carries_it(self):
         for name, patterns in declared_sets().items():
-            if name in _NOT_SELF_CARRYING:
-                continue
             with self.subTest(set=name):
                 self.assertTrue(
                     set(SETS_MODULE) <= set(patterns),
@@ -93,23 +79,6 @@ class TestEverySetCarriesTheModuleThatDefinesIt(unittest.TestCase):
                     "Splat `*SETS_MODULE` if it composes no other set; otherwise splat the set it "
                     "composes.",
                 )
-
-    def test_every_exception_is_a_set_that_really_does_not_carry_it(self):
-        # An exception for a set that was renamed, or that started carrying the module, would
-        # excuse whichever set took the name next.
-        for name, reason in _NOT_SELF_CARRYING.items():
-            with self.subTest(set=name):
-                self.assertTrue(reason.strip(), "an exception with no reason is a hole")
-                self.assertIn(name, declared_sets())
-                self.assertFalse(set(SETS_MODULE) & set(declared_sets()[name]))
-
-    def test_no_exception_is_selectable_as_a_gate(self):
-        # The exception rests on the set gating nothing. `SETS` is what a workflow selects a gate
-        # from, so a set in it has to carry the module after all.
-        selectable = {id(patterns) for patterns in SETS.values()}
-        for name in _NOT_SELF_CARRYING:
-            with self.subTest(set=name):
-                self.assertNotIn(id(declared_sets()[name]), selectable)
 
     def test_the_registry_is_covered_too(self):
         # `declared_sets()` is the wider net; this fails loudly if it ever stops seeing the
@@ -126,56 +95,6 @@ class TestEverySetCarriesTheModuleThatDefinesIt(unittest.TestCase):
         # The pattern has to match the file it lives in — an edit to the filename that missed this
         # constant would leave every set carrying a pattern that matches nothing.
         self.assertTrue(any(re.search(p, _SETS_MODULE) for p in SETS_MODULE))
-
-
-class TestCommon(unittest.TestCase):
-    """The common file pattern set against the sets beside it. That every tracked file is
-    classified is `File classification check`'s, which reads the tree; these hold the relations a
-    tree cannot show until a file exists to break them."""
-
-    def in_common(self, path: str) -> bool:
-        return any(re.search(pattern, path) for pattern in COMMON)
-
-    def test_it_does_not_claim_what_the_base_image_is_built_from(self):
-        for path in (
-            _SETS_MODULE,
-            "MODULE.bazel",
-            ".bazelversion",
-            "meta/devcontainer-base/BUILD.bazel",
-            "meta/devcontainer-base/VERSION",
-            "meta/devcontainer-base/scripts/devcontainer-plumbing.sh",
-        ):
-            with self.subTest(path=path):
-                self.assertIn("base", fires(path))
-                self.assertFalse(self.in_common(path))
-
-    def test_it_claims_the_rest_of_the_package_this_module_is_in(self):
-        package = _SETS_MODULE.rsplit("/", 1)[0]
-        for name in ("classify_changed_paths.py", "BUILD.bazel", "README.md"):
-            with self.subTest(name=name):
-                self.assertTrue(self.in_common(f"{package}/{name}"))
-
-    def test_it_claims_what_the_glossary_says_it_does(self):
-        # CI, repo tooling, docs, this repo's own devcontainer.
-        for path in (
-            ".github/workflows/ci.yml",
-            "meta/scripts/releases/ware_registry.py",
-            "docs/adr/0004-releases-are-cut-by-our-own-tooling.md",
-            "README.md",
-            ".devcontainer/Dockerfile",
-            "MODULE.bazel.lock",
-        ):
-            with self.subTest(path=path):
-                self.assertTrue(self.in_common(path))
-
-    def test_it_is_not_everything_else(self):
-        for path in ("newdir/file.txt", "NEWFILE", "meta/newdir/file.txt", "MODULE.bazel.bak"):
-            with self.subTest(path=path):
-                self.assertFalse(self.in_common(path))
-
-    def test_every_pattern_compiles(self):
-        for pattern in COMMON:
-            re.compile(pattern)
 
 
 class TestSetsPresent(unittest.TestCase):

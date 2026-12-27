@@ -17,7 +17,8 @@ import sys
 from collections.abc import Iterable, Mapping
 
 from meta.scripts.common.workspace import exit_status, workspace_root
-from meta.scripts.path_classification.path_classification_pattern_sets import COMMON, SETS
+from meta.scripts.path_classification.common_file_pattern_set import COMMON
+from meta.scripts.path_classification.path_classification_pattern_sets import SETS
 from meta.scripts.releases.sources import matches, source_patterns
 from meta.scripts.releases.ware_registry import WARES, Ware
 

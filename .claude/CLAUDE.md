@@ -249,11 +249,8 @@ merge and is impossible to miss; this one blocks none and is invisible. The same
 allows a required job only `always()` or `!cancelled()` — the two that always run — and refuses
 `continue-on-error`, which buys a green report whatever the job did. A job that genuinely should
 not always run belongs in the manifest's not-required list, and work it should sometimes skip
-belongs behind a step-level condition. `Snapshot version check` is the worked case: it cannot
-hold on a release branch, so its job always runs, computes the branch kind with
-`meta/scripts/releases/branch_kinds.py`, and either runs the check or writes "not applicable" to
-the step summary. The check's condition is the negative one, so a kind that was never written
-runs the check; `//meta/scripts/releases:test_branch_kinds` holds the two conditions.
+belongs behind a step-level condition. `Snapshot version check` is the worked case, since
+it cannot hold on a release branch; `meta/scripts/releases/README.md` has how it reports.
 
 ## Path-classification pattern sets live in one module
 
@@ -295,14 +292,10 @@ from there:
   pattern set and its publishing target; `BASE` is the base image's. So widening `BASE` now also
   widens what counts as a change to the base image, and `Source coverage check` fails a build
   input of the ware's publishing target that its set misses.
-- **`COMMON`, the common file pattern set, is every tracked file that belongs to no ware, and the
-  one set that does not carry the module's own path.** `File classification check` holds each
-  tracked file to a ware's set or `COMMON`, and to never both, so `COMMON` cannot carry a path
-  `BASE` has. The self-covering rule above is about sets that decide whether a check runs;
-  `COMMON` decides nothing, is not in `SETS`, and is read on every commit over every tracked
-  file. It is written out root by root, so a new top-level directory or root file fails the check
-  until someone says whose it is. `:test_path_classification_pattern_sets` records the exception
-  and refuses a second.
+- **`COMMON`, the common file pattern set, is every tracked file that belongs to no ware, and has
+  a module of its own**, `common_file_pattern_set.py`. `File classification check` holds each
+  tracked file to a ware's set or `COMMON`, and to never both. Why it is not in the module this
+  section is about is at the top of its own.
 - **`//meta/scripts/path_classification:test_classify_changed_paths` deliberately does not test the
   sets.** It covers the classifier only — `TestSelect` reads `SETS` because resolving a caller's
   name against them is what `select` does, but asserts nothing about their contents.

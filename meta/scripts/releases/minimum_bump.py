@@ -79,9 +79,13 @@ def minimum_bump(
     return levels[max(kinds)]
 
 
+def _tag_prefix(ware: Ware) -> str:
+    return f"{ware.name}/v"
+
+
 def release_tag(ware: Ware, version: Version) -> str:
     """The git tag naming `version` of `ware`."""
-    return f"{ware.name}/v{version.major}.{version.minor}.{version.patch}"
+    return f"{_tag_prefix(ware)}{version.major}.{version.minor}.{version.patch}"
 
 
 def unreleased_since(ware: Ware, tags: Iterable[str], registered_at: str) -> str:
@@ -91,7 +95,7 @@ def unreleased_since(ware: Ware, tags: Iterable[str], registered_at: str) -> str
     `registered_at`, the commit that registered it, when it has none. Highest by version, not
     newest by date: an EBF tags an older line after a newer one exists.
     """
-    prefix = f"{ware.name}/v"
+    prefix = _tag_prefix(ware)
     released = []
     for tag in tags:
         if not tag.startswith(prefix):

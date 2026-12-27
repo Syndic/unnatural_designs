@@ -183,7 +183,7 @@ class TestRenovateTitles(unittest.TestCase):
     def test_no_rule_turns_them_off_or_replaces_the_prefix(self):
         for rule in self.rules:
             with self.subTest(rule=rule.get("groupName") or rule.get("description") or "top level"):
-                self.assertIn(rule.get("semanticCommits", "enabled"), ("enabled",))
+                self.assertEqual(rule.get("semanticCommits", "enabled"), "enabled")
                 self.assertNotIn("commitMessagePrefix", rule)
                 self.assertNotIn("prTitle", rule)
 

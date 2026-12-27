@@ -19,8 +19,7 @@ import sys
 from collections.abc import Iterable
 
 from meta.scripts.common.workspace import exit_status
-from meta.scripts.releases.bazel_query import query
-from meta.scripts.releases.check_publishing_targets import bazel_flags
+from meta.scripts.releases.bazel_query import bazel_flags, query
 from meta.scripts.releases.sources import matches, source_patterns
 from meta.scripts.releases.ware_registry import WARES, Ware
 

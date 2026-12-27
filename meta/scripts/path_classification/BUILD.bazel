@@ -33,6 +33,25 @@ py_test(
     ],
 )
 
+# The files that belong to no ware. Apart from the sets above because each of those carries their
+# module's path, and a ware's set is among them.
+py_library(
+    name = "common_file_pattern_set_lib",
+    srcs = ["common_file_pattern_set.py"],
+    visibility = ["//meta/scripts:__subpackages__"],
+)
+
+py_test(
+    name = "test_common_file_pattern_set",
+    size = "small",
+    srcs = ["test_common_file_pattern_set.py"],
+    main = "test_common_file_pattern_set.py",
+    deps = [
+        ":common_file_pattern_set_lib",
+        ":path_classification_pattern_sets_lib",
+    ],
+)
+
 py_library(
     name = "classify_changed_paths_lib",
     srcs = ["classify_changed_paths.py"],

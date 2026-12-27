@@ -15,8 +15,8 @@ import sys
 from collections.abc import Iterable
 
 from meta.scripts.common.workspace import exit_status
-from meta.scripts.releases.bazel_query import query
-from meta.scripts.releases.ware_registry import WARES, Ware
+from meta.scripts.releases.bazel_query import bazel_flags, query
+from meta.scripts.releases.ware_registry import REGISTRY, WARES, Ware
 
 # The rule kinds that publish. A new way to publish (a wheel upload, a release asset) is a kind
 # to add here when its rule is adopted, or its targets go unseen.
@@ -26,20 +26,18 @@ PUBLISHING_KINDS = ("oci_push",)
 # someone names `my_oci_push_wrapper`.
 QUERY = f'kind("^({"|".join(PUBLISHING_KINDS)}) rule$", //...)'
 
-_REGISTRY = "meta/scripts/releases/ware_registry.py"
-
 
 def findings(publishing_targets: Iterable[str], wares: Iterable[Ware]) -> list[str]:
     """One `path:line: message` per publishing target with no ware, and per ware with no target."""
     built = set(publishing_targets)
     registered = {ware.publishing_target: ware.name for ware in wares}
     found = [
-        f"{_REGISTRY}:1: `{label}` is a publishing target and no registered ware's. Register the "
+        f"{REGISTRY}:1: `{label}` is a publishing target and no registered ware's. Register the "
         "ware it publishes."
         for label in sorted(built - set(registered))
     ]
     found += [
-        f"{_REGISTRY}:1: ware `{registered[label]}` names publishing target `{label}`, which is "
+        f"{REGISTRY}:1: ware `{registered[label]}` names publishing target `{label}`, which is "
         f"not a {' or '.join(f'`{kind}`' for kind in PUBLISHING_KINDS)} target in the build"
         for label in sorted(set(registered) - built)
     ]
@@ -54,15 +52,6 @@ def main(argv: list[str]) -> int:
     if not found:
         print(f"{len(targets)} publishing target(s), each a registered ware's")
     return exit_status(len(found))
-
-
-def bazel_flags(argv: list[str]) -> list[str]:
-    """The flags after `--`. Anything else is refused, so a mistyped flag is not dropped."""
-    if not argv:
-        return []
-    if argv[0] != "--":
-        raise SystemExit(f"unexpected argument {argv[0]!r}; bazel flags go after `--`")
-    return argv[1:]
 
 
 if __name__ == "__main__":

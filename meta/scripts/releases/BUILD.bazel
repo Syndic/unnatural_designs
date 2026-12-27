@@ -40,6 +40,7 @@ py_library(
     deps = [
         ":releases_lib",
         "//meta/scripts/common:workspace_lib",
+        "//meta/scripts/path_classification:common_file_pattern_set_lib",
         "//meta/scripts/path_classification:path_classification_pattern_sets_lib",
     ],
 )
@@ -102,6 +103,7 @@ py_test(
     deps = [
         ":checks_lib",
         ":releases_lib",
+        "//meta/scripts/path_classification:common_file_pattern_set_lib",
         "//meta/scripts/path_classification:path_classification_pattern_sets_lib",
     ],
 )

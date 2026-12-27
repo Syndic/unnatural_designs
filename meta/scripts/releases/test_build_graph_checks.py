@@ -7,7 +7,8 @@ query is CI's.
 import unittest
 
 from meta.scripts.releases import check_publishing_targets, check_source_coverage
-from meta.scripts.releases.check_publishing_targets import PUBLISHING_KINDS, QUERY, bazel_flags
+from meta.scripts.releases.bazel_query import bazel_flags
+from meta.scripts.releases.check_publishing_targets import PUBLISHING_KINDS, QUERY
 from meta.scripts.releases.ware_registry import Ware
 
 _IMAGE = Ware("images/base", "images/base/VERSION", "image", "//images/base:push")
