@@ -325,7 +325,7 @@ Three jobs gate nothing for a different reason: they are automated tasks rather 
 on the repo's behalf instead of verifying it. That is not what makes them non-blocking - an
 automated task can be required - it is that each one is gated to a situation no ordinary PR is in.
 `Publish the shared base image` pushes the image to GHCR where `Syndic/.dotfiles` expects it,
-`Re-derive lock files` regenerates what Mend-hosted Renovate cannot and commits it back to the PR,
+`Re-derive lock files` settles the derived files a Renovate PR leaves behind and commits them back,
 and `Request a Renovate run` ticks the Dependency Dashboard box after an automerge. That is also
 why `renovate-derived-files.yml` may keep a trigger-level `paths:` where a required check's
 workflow may not.
@@ -361,7 +361,7 @@ honest against [`.pre-commit-config.yaml`](.pre-commit-config.yaml).
 | Hook                | Triggers on                                  |
 | ------------------- | -------------------------------------------- |
 | `bazel-mod-tidy`    | `go.mod`, `go.work`, `go.sum`                |
-| `uv-lock-fresh`     | `pyproject.toml`, `uv.lock`, `requirements_lock.txt` |
+| `uv-lock-fresh`     | `pyproject.toml`, `uv.lock`                  |
 | `base-image-pin`    | every commit; acts on the base-image inputs in [`path_classification_pattern_sets.py`](meta/scripts/path_classification/path_classification_pattern_sets.py) |
 | `ruff-check`        | `*.py` files                                 |
 | `ruff-format`       | `*.py` files                                 |
@@ -404,7 +404,7 @@ match CI:
 | `golangci-lint`      | `*.go` files                               |
 | `ruff` (diagnostics + format) | `*.py` files                      |
 | `ty` (type diagnostics)       | `*.py` files                      |
-| `check-modules`      | `go.mod`, `pyproject.toml`, `uv.lock`, `requirements_lock.txt`, workflow `.yml`, `.golangci.yml` |
+| `check-modules`      | `go.mod`, `pyproject.toml`, `uv.lock`, workflow `.yml`, `.golangci.yml` |
 | `check-go-work`      | `go.mod`, `go.work`                        |
 | `shellcheck`         | `*.sh` files                               |
 
@@ -600,34 +600,53 @@ The catch-all matches the stock `group:allNonMajor` preset, but is written out r
 in via `extends`, because a preset's `packageRules` merge in *ahead* of the repo's own and the
 grouping should not depend on that detail.
 
-One workflow handles the derived lock files Renovate cannot update itself (both refreshes shell
-out to a build tool whose execution is blocked by Mend-hosted Renovate's `allowedUnsafeExecutions`
-allowlist):
+One workflow settles the derived files a Renovate PR leaves behind. Renovate does not run
+`bazel mod deps` (Mend-hosted Renovate's `allowedUnsafeExecutions` allowlist blocks it),
+`go mod tidy`, `go work sync` or `devcontainer upgrade`; it does update `uv.lock`, but only for the
+package it is bumping:
 
 | Workflow | Trigger paths | Re-runs | Commits |
 | --- | --- | --- | --- |
-| [`renovate-derived-files.yml`](.github/workflows/renovate-derived-files.yml) | `pyproject.toml`, `uv.lock`, `requirements_lock.txt`, `MODULE.bazel`, `.bazelversion`, `**/go.mod`, `go.work`, `.devcontainer/devcontainer.json` | [`meta/scripts/renovate/ratify_renovate_proposals.py`](meta/scripts/renovate/ratify_renovate_proposals.py) (`uv lock --upgrade-package <each>` + `uv export`), then `go mod tidy` + `go work sync`, `bazel mod deps --lockfile_mode=update`, the base-image pin, and `devcontainer upgrade` | `uv.lock`, `requirements_lock.txt`, `MODULE.bazel.lock`, `.devcontainer/Dockerfile` (the base-image pin), the touched `go.mod`/`go.sum` + `go.work.sum`, `.devcontainer/devcontainer-lock.json` |
+| [`renovate-derived-files.yml`](.github/workflows/renovate-derived-files.yml) | `pyproject.toml`, `uv.lock`, `MODULE.bazel`, `.bazelversion`, `**/go.mod`, `go.work`, `.devcontainer/devcontainer.json` | `uv lock --upgrade`, then `go mod tidy` + `go work sync`, `bazel mod deps --lockfile_mode=update`, the base-image pin, and `devcontainer upgrade` | `uv.lock`, `MODULE.bazel.lock`, `.devcontainer/Dockerfile` (the base-image pin), the touched `go.mod`/`go.sum` + `go.work.sum`, `.devcontainer/devcontainer-lock.json` |
 
-The uv and Go steps run before the Bazel step, because `MODULE.bazel.lock` records what both
-resolve. The Bazel step runs when `MODULE.bazel`, `.bazelversion`, a `go.mod` or `go.work` changes,
-or when a Python change moves `requirements_lock.txt`. The base-image pin is re-derived after it,
-and only when `MODULE.bazel` or `.bazelversion` changed. Every refresh lands in a single commit.
-"Renovate auto-commit helper" in [`.claude/CLAUDE.md`](.claude/CLAUDE.md) has the reasoning.
+The Go step runs before the Bazel step, because `MODULE.bazel.lock` records what the Go module files
+resolve to. The Bazel step runs when `MODULE.bazel`, `.bazelversion`, a `go.mod` or `go.work`
+changes. A Python change does not run it: Bazel reads `uv.lock` directly and records nothing about
+it in its own lock. The base-image pin is re-derived after the Bazel step, and only when
+`MODULE.bazel` or `.bazelversion` changed. Every refresh lands in a single commit, and a step that
+fails — a bump uv cannot resolve, a `go mod tidy` that cannot settle — fails the job with nothing
+committed. "Renovate auto-commit helper" in [`.claude/CLAUDE.md`](.claude/CLAUDE.md) has the
+reasoning.
 
 A devcontainer feature bump gets built twice by design: the helper's commit adds
 `devcontainer-lock.json`, which matches the `^\.devcontainer/` filter in
 [`devcontainer.yml`](.github/workflows/devcontainer.yml), so that workflow runs again on the settled
 state rather than only on Renovate's un-regenerated first push. It also re-runs the lock freshness
-check, which is what closes the loop: if the refresh step were skipped (a ratify conflict) or failed,
-the drifted lock fails the build instead of merging quietly.
+check, which is what closes the loop: if the refresh step failed, the drifted lock fails the build
+instead of merging quietly.
 
-The uv step ratifies Renovate's `requirements_lock.txt` edits: it extracts the proposed package
-names, asks uv to re-resolve with those packages flagged for upgrade, and either commits the result
-or files a `REQUEST_CHANGES` review on the PR (with the script's diagnosis) if uv refuses to advance
-a proposed bump. The diff parsing and pep440 comparison live in
-[`meta/scripts/renovate/ratify_renovate_proposals.py`](meta/scripts/renovate/ratify_renovate_proposals.py)
-under unit tests (`bazel test //meta/scripts/renovate:test_ratify_renovate_proposals`); the workflow
-handles only the Actions-context side effects (commit, file/dismiss reviews).
+**Python dependencies move by two paths**, and they overlap on purpose:
+
+- **Direct dependencies are pinned exactly** in the root [`pyproject.toml`](pyproject.toml): `==`
+  and a full version. Renovate rewrites a specifier only when a release falls outside it, so under
+  a `>=` range it proposes nothing and the dependency moves only when something happens to re-lock.
+  Under an exact pin every release becomes a Renovate proposal that carries its changelog and
+  bumps `pyproject.toml` and `uv.lock` together — in the batched non-major PR for a minor or
+  patch, on its own for a major. A pin uv cannot resolve fails `Module completeness check`, whose
+  `uv lock --check` is what keeps it out of `main`.
+- **Transitive dependencies are not pinned there.** uv picks them and `uv.lock` records them, so
+  they move only when the lock is re-resolved. The helper's `uv lock --upgrade` does that on every
+  Renovate PR touching a Python manifest, so a direct bump arrives with the transitive releases
+  current at the time. Renovate's lock maintenance — enabled for the `pep621` manager only, on an
+  explicit `at any time` schedule in place of its weekly default — does it between those PRs, so a
+  transitive fix does not wait for an unrelated direct bump.
+  [`//meta/scripts/renovate:test_renovate_lock_maintenance`](meta/scripts/renovate/test_renovate_lock_maintenance.py)
+  holds both halves of that setting. It is Python-only because `uv.lock` is the lock a re-resolve
+  can move; Bazel's version selection does not pick up a newer release on its own, so maintaining
+  `MODULE.bazel.lock` would find nothing.
+
+The cost of the second path is that a transitive bump arrives as a lock diff, with no changelog link
+in the PR description.
 
 The workflow delegates the actual commit to the shared composite action
 [`.github/actions/commit-file-via-app/`](.github/actions/commit-file-via-app/action.yml), which

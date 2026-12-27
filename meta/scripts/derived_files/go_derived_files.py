@@ -7,8 +7,8 @@ Used by renovate-derived-files.yml after Renovate bumps a go.mod: the workflow r
 go.work's `use` directives (registered_modules) — the same source check_go_work.py holds
 authoritative — so a module added to the workspace is picked up here without a second edit.
 
-go.sum and go.work.sum are DERIVED (Renovate's `go get` leaves them stale and Mend-hosted
-Renovate can't regenerate them — see the workflow header). go.mod is in the commit list too
+go.sum and go.work.sum are DERIVED (Renovate's `go get` leaves them stale and Renovate runs
+neither tidy nor sync here — see the workflow's Go step). go.mod is in the commit list too
 because `go mod tidy` can prune the indirect block that `go get` left behind.
 
 Usage:

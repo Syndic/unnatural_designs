@@ -29,7 +29,7 @@ _JOBS = {container.label: container.scope for container in step_containers(_WORK
 # against what generates them. None parses source. Each value says what it compares.
 _METADATA = {
     "bazel-lock-check": "MODULE.bazel and its lock against `bazel mod tidy`",
-    "modules-check": "module registration, and requirements_lock.txt against uv.lock",
+    "modules-check": "module registration, and uv.lock against pyproject.toml",
     "go-work-check": "every go.mod against go.work's `use` entries",
     "adr-numbers-check": "ADR file names",
     "python-version-check": "every language-level declaration against //:.python-version",

@@ -6,7 +6,7 @@ resolved into `uv.lock`, and passing every check in ci.yml still contributes not
 pip-audit reads — the job goes green having looked at none of its dependencies.
 
 Reproduced on uv 0.12.5 with a two-package workspace whose member depends on `idna`: the default
-export carries `packaging` (the root's dep) and no `idna`; adding `--all-packages` carries both.
+export carries the root's own dependency and no `idna`; adding `--all-packages` carries both.
 
 Nothing fails when the flag is dropped. `members` is `[]` today, so the export is correct by
 coincidence rather than by construction, and the day a member lands is the day the coincidence

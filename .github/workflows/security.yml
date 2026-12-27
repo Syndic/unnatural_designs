@@ -225,11 +225,8 @@ jobs:
           fi
           echo "All govulncheck jobs passed"
 
-  # Python sibling of govulncheck. pip-audit reads requirements.txt format; we feed it a
-  # fresh `uv export` of uv.lock (the source of truth) into a tempfile rather than the
-  # committed requirements_lock.txt, so this scan is decoupled from whether the derived
-  # file is currently in sync — pre-commit and the Renovate auto-commit workflow each
-  # police that on their own paths.
+  # Python sibling of govulncheck. pip-audit reads requirements.txt format, which nothing in
+  # the tree is committed in, so we feed it a fresh `uv export` of uv.lock into a tempfile.
   #
   # What this job actually covers is decided by the export flags below, not by any check in
   # ci.yml — see the note on that step. The ci.yml-side clause
@@ -256,9 +253,6 @@ jobs:
       # `--no-emit-workspace` supersedes `--no-emit-project`: it drops every member rather than
       # just the root, so first-party packages stay out of the audit as `--all-packages` pulls
       # them in. //meta/scripts/scan_completeness:test_pip_audit_coverage holds both flags here.
-      # These deliberately differ from the `requirements_lock.txt` trio (pre-commit hook, ratify
-      # script, freshness check), which must stay identical to *each other*; don't harmonise the
-      # two sets — see TestUvExport in meta/scripts/tree_checks/test_check_modules.py.
       - name: Export uv.lock to requirements.txt
         run: |
           uv export --format requirements-txt --all-packages --no-emit-workspace \

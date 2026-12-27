@@ -6,9 +6,8 @@ ARG BASE_IMAGE=pinned-base
 FROM ghcr.io/syndic/unnatural_designs-devcontainer-base:latest@sha256:f1e35b7958c1fe48720181456209a01bb43d188ea73f6ee4647b613f758b1dbc AS pinned-base
 FROM ${BASE_IMAGE}
 
-# uv: the workspace's Python package manager. Single source of truth for the
-# uv.lock + requirements_lock.txt chain consumed by rules_python's pip.parse
-# and enforced by the `uv-lock-fresh` pre-commit hook. Installed first so
+# uv: the workspace's Python package manager. It writes uv.lock, which rules_python's
+# pip.parse reads and the `uv-lock-fresh` pre-commit hook keeps current. Installed first so
 # the `uv tool install` layers below can build on it.
 # Pinned by tag and index digest, both moved by Renovate's docker manager; see README's
 # "Image references".

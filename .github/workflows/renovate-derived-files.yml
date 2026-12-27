@@ -1,56 +1,40 @@
 name: Renovate — re-derive lock files
 
-# Renovate bumps the manifests (MODULE.bazel, pyproject.toml) but cannot regenerate the
-# lock files they derive: both refreshes shell out to a build tool, and Mend-hosted
-# Renovate gates those behind its `allowedUnsafeExecutions` allowlist (`bazelModDeps` is
-# not allowed; `uv lock` likewise, so the pep621 manager falls back to `pip_requirements`
-# text-editing `requirements_lock.txt` in place — an upgrade *signal*, not an
-# authoritative resolution). Without this workflow every Renovate PR lands with stale
+# Renovate bumps the manifests (MODULE.bazel, pyproject.toml, go.mod, devcontainer.json) and
+# leaves the files derived from them behind: it does not run `bazel mod deps` (Mend-hosted
+# Renovate gates it behind its `allowedUnsafeExecutions` allowlist), `go mod tidy`,
+# `go work sync` or `devcontainer upgrade`. Without this workflow those PRs land with stale
 # derived files, and the committed copies drift further out of date over time.
 #
-# The refreshes live in one workflow for two reasons. They are *ordered*: MODULE.bazel.lock's
-# `facts` derive from `requirements_lock.txt` and from the Go module files, so uv and the Go
-# tidy/sync must both settle before `bazel mod deps` regenerates it. And every derived file has
-# to land in ONE commit — a grouped PR can bump Go, Python and Bazel together, and two workflows
-# committing separately would race the `expectedHeadOid` the atomic mutation needs. Full
-# rationale in the doc pointer below.
+# uv.lock is the one lock Renovate does update itself, and it is refreshed here anyway: Renovate
+# moves only the package it is bumping, and `uv lock --upgrade` brings every transitive
+# dependency along in the same PR.
+#
+# The refreshes live in one workflow for two reasons. One pair is *ordered*: MODULE.bazel.lock's
+# `facts` derive from the Go module files, so the Go tidy/sync must settle before
+# `bazel mod deps` regenerates it. And every derived file has to land in ONE commit — a grouped
+# PR can bump Go, Python and Bazel together, and two workflows committing separately would race
+# the `expectedHeadOid` the atomic mutation needs. Full rationale in the doc pointer below.
 #
 # The steps run in this order:
 #   1. Classify which manifests the PR touched, so a Bazel-only PR skips uv setup.
-#   2. Python: `meta/scripts/renovate/ratify_renovate_proposals.py` extracts Renovate's proposed
-#      bumps from the diff, runs `uv lock --upgrade-package <each>`, re-exports
-#      `requirements_lock.txt`, and reports which (if any) proposed bumps uv refused to
-#      advance.
+#   2. Python: `uv lock --upgrade` when a pyproject.toml or uv.lock moved. A bump uv cannot
+#      resolve fails the step, and so the job, before anything is committed.
 #   3. Go: `go mod tidy` per workspace member, then `go work sync`, when a go.mod/go.work
 #      moved. Renovate's `go get` bumps go.mod/go.sum but never tidies (opt-in) or syncs
 #      (vendor-only in Renovate), so the indirect block and go.work.sum are left stale; this
-#      settles them. Gated on no ratify conflicts so the Go files join the single commit.
-#   4. Bazel: `bazel mod deps --lockfile_mode=update` when MODULE.bazel, .bazelversion, a
-#      go.mod/go.work or the settled requirements_lock.txt moved, then the devcontainer
-#      base-image pin when MODULE.bazel or .bazelversion did. Gated on no ratify conflicts —
-#      regenerating against a half-resolved tree is worse than leaving it a round-trip stale.
+#      settles them.
+#   4. Bazel: `bazel mod deps --lockfile_mode=update` when MODULE.bazel, .bazelversion or a
+#      go.mod/go.work moved, then the devcontainer base-image pin when MODULE.bazel or
+#      .bazelversion did. A Python change does not reach this: pip.parse reads uv.lock itself
+#      and records nothing about it in MODULE.bazel.lock.
 #   5. Devcontainer: `devcontainer upgrade` when devcontainer.json moved — see .claude/CLAUDE.md
-#      ".devcontainer plumbing and feature pins" for why the lock restales wholesale. Also
-#      gated on no ratify conflicts so it rides the single commit.
-#   6. No conflicts: commit every derived file in a single commit. Otherwise: reset
-#      nothing (we won't silently revert Renovate's edit — the commit step is simply
-#      skipped) and file a REQUEST_CHANGES review with the diagnosis. The review blocks
-#      merge until dismissed; dismissal is the deliberate ack that the PR is unactionable
-#      (close it) or that the conflicting constraint will be relaxed (push to the branch —
-#      the workflow re-evaluates).
+#      ".devcontainer plumbing and feature pins" for why the lock restales wholesale.
+#   6. Commit every derived file in a single commit.
 #
-# Prior bot REQUEST_CHANGES reviews are dismissed after the new state lands (commit OR
-# new review filed) so the PR's review status reflects the latest evaluation. Order is
-# deliberate (commit/file first, then dismiss) so a partial workflow failure leaves the
-# stale review intact rather than briefly clearing the gate.
-#
-# The data-manipulation logic is in Python scripts under tests — path classification in
-# `//meta/scripts/path_classification:test_classify_changed_paths`, proposal ratification in
-# `//meta/scripts/renovate:test_ratify_renovate_proposals`. The workflow handles only the
-# side-effecting steps that depend on Actions context — minting the app token, the GitHub
-# API calls (review file + dismiss), and the composite action invocation for the commit. The
-# order and conditions of the steps feeding MODULE.bazel.lock are held by
-# `//meta/scripts/derived_files:test_renovate_derived_files_workflow`.
+# The path classification is a Python script under test
+# (`//meta/scripts/path_classification:test_classify_changed_paths`). The order and conditions
+# of the steps are held by `//meta/scripts/derived_files:test_renovate_derived_files_workflow`.
 #
 # See .claude/CLAUDE.md "Renovate auto-commit helper" for the broader rationale.
 
@@ -71,7 +55,6 @@ on:
       - ".bazelversion"
       - "pyproject.toml"
       - "uv.lock"
-      - "requirements_lock.txt"
       # Go: a Renovate bump always edits go.mod (and go.sum alongside it), so go.mod covers
       # every case; go.sum / go.work.sum are derived here (tidy/sync) and never the sole
       # trigger. go.work carries the go directive + workspace member list. `**/` catches the
@@ -87,9 +70,9 @@ on:
 # "Superseding CI runs"). This workflow's own commit lands on the PR branch and touches paths in
 # the trigger list above, so it re-triggers itself — measured at ~30s after the original run
 # starts. Under `cancel-in-progress` that second run, which the actor gate immediately skips,
-# would cancel the original mid-flight, losing whatever remained after the commit (the review
-# dismissal). Every run here is already scoped to one head SHA and exits fast when there is
-# nothing to do, so there is little to reclaim.
+# would cancel the original in whatever it has left after the mutation, so a run that did its
+# work can report as cancelled. Every run here is already scoped to one head SHA and exits fast when
+# there is nothing to do, so there is little to reclaim.
 
 permissions:
   contents: read
@@ -103,16 +86,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.head_ref }}
-          # Need the base ref reachable so the classify step and the ratify script can
-          # diff against it. Shallow checkout (the default) only fetches the head commit.
+          # Need the base ref reachable so the classify step can diff against it. Shallow
+          # checkout (the default) only fetches the head commit.
           fetch-depth: 0
           persist-credentials: false
 
       # The meta/scripts modules this job runs via bare `python3` are written for the repo's pinned
       # language level — ruff enforces it via `requires-python`, including 3.14-only syntax like
       # PEP 758's parenthesis-less `except`. The runner's stock python3 lags it and SyntaxErrors,
-      # so read //:.python-version the same way ci.yml / security.yml do. (The ratify step runs
-      # under `uv run`, which already uses that interpreter; this covers the bare-python3 steps.)
+      # so read //:.python-version the same way ci.yml / security.yml do.
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version-file: .python-version
@@ -134,36 +116,36 @@ jobs:
             --emit go \
             --emit devcontainer
 
-      # ── Python: ratify Renovate's proposals via uv ────────────────────────────────
-      # A skipped step's outputs are empty, so `steps.ratify.outputs.conflicts == ''`
-      # reads as "no conflicts" on Bazel-only PRs — which is what the gates below want.
+      # ── Python: re-resolve uv.lock ─────────────────────────────────────────────────
+      # `--upgrade` rather than a plain `uv lock`: the direct dependencies are pinned exactly in
+      # pyproject.toml, so the only thing an upgrade can move is the transitive set, and moving
+      # it here is the point — a direct bump arrives with the transitive releases that are
+      # current when it is made. Renovate's lock maintenance (renovate.json) covers the
+      # stretches with no direct bump; the two overlap on purpose.
+      #
+      # A bump uv cannot resolve exits non-zero, which fails the job before the commit step.
+      # The PR is then also held by ci.yml's `Module completeness check`, whose
+      # `uv lock --check` fails a lock that does not satisfy its manifest.
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         if: steps.changed.outputs.python == 'true'
 
-      - name: Ratify Renovate's proposals via uv
+      - name: Re-resolve uv.lock
         if: steps.changed.outputs.python == 'true'
-        id: ratify
-        env:
-          BASE_REF: ${{ github.base_ref }}
-        run: uv run python3 -m meta.scripts.renovate.ratify_renovate_proposals
+        run: uv lock --upgrade
 
       # ── Go: tidy each module and sync the workspace ───────────────────────────────
       # Renovate's gomod manager runs `go get`, which bumps go.mod/go.sum but never
       # `go mod tidy` (opt-in) or `go work sync` (vendor-only in Renovate) — so the indirect
-      # block and go.work.sum are left stale, and Mend-hosted Renovate can't run either anyway
-      # (the same allowedUnsafeExecutions gate as uv/Bazel). We tidy each workspace member,
+      # block and go.work.sum are left stale. We tidy each workspace member,
       # then sync once; both target lists come from go.work via go_derived_files.py, so a new
       # module is picked up without touching this workflow. A tidy that fails on a genuinely
       # inconsistent bump fails the job — the right signal that the PR isn't mergeable as-is.
       #
       # BEFORE the Bazel lock refresh below, never after: a tidy that changes go.mod changes the
       # module versions `go_deps` records in MODULE.bazel.lock.
-      #
-      # Gated on no ratify conflicts so Go's derived files ride the single commit below (a
-      # separate commit would race the `expectedHeadOid` the atomic mutation relies on).
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        if: steps.changed.outputs.go == 'true' && steps.ratify.outputs.conflicts == ''
+        if: steps.changed.outputs.go == 'true'
         with:
           go-version-file: go.work
           # No module cache: this is a metadata-only tidy, not a build, so the cache would save
@@ -172,7 +154,7 @@ jobs:
 
       - name: Tidy Go modules and sync the workspace
         id: gotidy
-        if: steps.changed.outputs.go == 'true' && steps.ratify.outputs.conflicts == ''
+        if: steps.changed.outputs.go == 'true'
         run: |
           set -euo pipefail
           while IFS= read -r mod; do
@@ -189,28 +171,7 @@ jobs:
             echo "EOF"
           } >> "${GITHUB_OUTPUT}"
 
-      # ── Bazel: regenerate MODULE.bazel.lock against the settled uv and Go files ────
-
-      # MODULE.bazel.lock's pip `facts` are stale iff the settled requirements_lock.txt
-      # differs from the merge base (what the committed facts were built from). Compare the
-      # post-ratify working tree to the merge base — not to HEAD: when Renovate's
-      # pip_requirements fallback already bumped requirements_lock.txt at HEAD, ratify's
-      # re-export matches HEAD (diff empty) yet the facts are still stale, so a HEAD compare
-      # would wrongly skip the refresh. Only meaningful after a Python change: nothing else
-      # moves requirements_lock.txt.
-      - name: Has requirements_lock.txt moved from the base?
-        id: lock
-        if: steps.changed.outputs.python == 'true'
-        env:
-          BASE_REF: ${{ github.base_ref }}
-        run: |
-          set -euo pipefail
-          base=$(git merge-base "origin/${BASE_REF}" HEAD)
-          if git diff --quiet "${base}" -- requirements_lock.txt; then
-            echo "moved=false" >> "${GITHUB_OUTPUT}"
-          else
-            echo "moved=true" >> "${GITHUB_OUTPUT}"
-          fi
+      # ── Bazel: regenerate MODULE.bazel.lock against the settled Go files ───────────
 
       # Plain bazelisk install — no remote cache needed for `bazel mod deps`, which only
       # resolves module versions and writes the lock file. Avoids the BuildBuddy key
@@ -219,11 +180,10 @@ jobs:
       # The two caches hold what `bazel mod deps` downloads. `disk-cache` would add nothing to
       # it: that caches action outputs, and `mod deps` runs no actions.
       #
-      # The condition is parenthesized because GitHub Actions binds && tighter than ||. bazelisk
-      # reads the checked-out .bazelversion, so a version bump regenerates the lock with the
-      # bumped bazel.
+      # bazelisk reads the checked-out .bazelversion, so a version bump regenerates the lock with
+      # the bumped bazel.
       - uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab # 0.19.2
-        if: &lock-refresh (steps.changed.outputs.bazel == 'true' || steps.changed.outputs.go == 'true' || steps.lock.outputs.moved == 'true') && steps.ratify.outputs.conflicts == ''
+        if: &lock-refresh steps.changed.outputs.bazel == 'true' || steps.changed.outputs.go == 'true'
         with:
           bazelisk-cache: true
           repository-cache: true
@@ -245,7 +205,7 @@ jobs:
       # authenticate to. The image is two shell scripts over a pulled base; building it cold is
       # cheaper than the round trip.
       - name: Re-derive the devcontainer base-image pin
-        if: steps.changed.outputs.bazel == 'true' && steps.ratify.outputs.conflicts == ''
+        if: steps.changed.outputs.bazel == 'true'
         run: |
           bazel build --config=local //meta/devcontainer-base:image
           python3 -m meta.scripts.derived_files.sync_base_image_pin
@@ -254,13 +214,12 @@ jobs:
       # Renovate bumps the feature references in devcontainer.json but cannot regenerate the lock
       # they resolve to (it is not a manager's file at all) — same position MODULE.bazel.lock is
       # in. `devcontainer upgrade` needs no Docker: it resolves feature metadata straight from the
-      # OCI registry, so this costs an npm install and seconds, not a container build. Gated on no
-      # ratify conflicts so the lock rides the single commit below.
+      # OCI registry, so this costs an npm install and seconds, not a container build.
 
       # The CLI version is pinned and Renovate-tracked, so pin the Node it runs on too — same
       # reasoning as the setup-python above, where runner drift broke the scripts outright.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: steps.changed.outputs.devcontainer == 'true' && steps.ratify.outputs.conflicts == ''
+        if: steps.changed.outputs.devcontainer == 'true'
         with:
           # renovate: datasource=node-version depName=node
           node-version: "26.15.1"
@@ -269,72 +228,24 @@ jobs:
       # script (`hasInstallScript` is absent on the registry entry), so this is free hardening on
       # a public-registry install.
       - name: Install the devcontainer CLI
-        if: steps.changed.outputs.devcontainer == 'true' && steps.ratify.outputs.conflicts == ''
+        if: steps.changed.outputs.devcontainer == 'true'
         env:
           # renovate: datasource=npm depName=@devcontainers/cli
           DEVCONTAINER_CLI_VERSION: "0.93.0"
         run: npm install -g --ignore-scripts "@devcontainers/cli@${DEVCONTAINER_CLI_VERSION}"
 
       - name: Re-resolve the devcontainer feature lock
-        if: steps.changed.outputs.devcontainer == 'true' && steps.ratify.outputs.conflicts == ''
+        if: steps.changed.outputs.devcontainer == 'true'
         run: devcontainer upgrade --workspace-folder .
 
-      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
-        id: app-token
-        with:
-          client-id: ${{ vars.RENOVATE_HELPER_CLIENT_ID }}
-          private-key: ${{ secrets.RENOVATE_HELPER_PRIVATE_KEY }}
-
-      # ── Conflict path ────────────────────────────────────────────────────────────
-      # File a REQUEST_CHANGES review with the diagnosis the script produced. The
-      # working tree's partial uv resolution is intentionally left alone — the commit
-      # step below is gated by `conflicts == ''`, and no later step reads the tree, so
-      # the runner just discards it when the job ends.
-
-      - name: File REQUEST_CHANGES review
-        if: steps.ratify.outputs.conflicts != ''
-        id: file-review
-        env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
-          REPO: ${{ github.repository }}
-          PR: ${{ github.event.pull_request.number }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          CONFLICTS: ${{ steps.ratify.outputs.conflicts }}
-        run: |
-          set -euo pipefail
-          BODY=$(cat <<EOF
-          \`uv lock\` would not advance the following packages to the versions Renovate proposed:
-
-          \`\`\`
-          ${CONFLICTS}
-          \`\`\`
-
-          A workspace constraint is holding them at their current versions. Likely sources:
-          - An explicit upper bound in \`pyproject.toml\` or a workspace member's \`pyproject.toml\`
-          - A transitive constraint pinning the package below the proposed version
-          - A platform marker excluding the proposed version
-
-          Not committing the revert — that would silently erase Renovate's signal. Dismiss this review when ready: either close this PR (the bump is genuinely impossible) or relax the conflicting constraint and push to the branch (the workflow will re-evaluate).
-          EOF
-          )
-          # Capture the new review's ID so the dismiss step below can exclude it from
-          # the "prior reviews" set it dismisses.
-          NEW_ID=$(gh api "repos/${REPO}/pulls/${PR}/reviews" \
-            -f event=REQUEST_CHANGES \
-            -f body="${BODY}" \
-            -f commit_id="${HEAD_SHA}" \
-            --jq '.id')
-          echo "review-id=${NEW_ID}" >> "${GITHUB_OUTPUT}"
-
-      # ── Success path ─────────────────────────────────────────────────────────────
+      # ── Commit ───────────────────────────────────────────────────────────────────
       # One commit for every derived file. The composite action diff-checks each path
       # independently and skips the unchanged ones, so a Bazel-only PR commits only
-      # MODULE.bazel.lock; if nothing changed at all (e.g. a re-run on an already-honored
+      # MODULE.bazel.lock; if nothing changed at all (e.g. a re-run on an already-settled
       # PR) the whole step is a clean no-op. The Go paths come from the gotidy step's output
       # (empty when the PR touched no go.mod); the action ignores the resulting blank lines.
 
       - name: Commit re-derived lock files
-        if: steps.ratify.outputs.conflicts == ''
         uses: ./.github/actions/commit-file-via-app
         with:
           client-id: ${{ vars.RENOVATE_HELPER_CLIENT_ID }}
@@ -342,44 +253,8 @@ jobs:
           branch: ${{ github.head_ref }}
           file-paths: |
             uv.lock
-            requirements_lock.txt
             MODULE.bazel.lock
             .devcontainer/Dockerfile
             .devcontainer/devcontainer-lock.json
             ${{ steps.gotidy.outputs.files }}
           commit-message: "chore(deps): re-derive lock files"
-
-      # ── Dismiss prior bot reviews ───────────────────────────────────────────────
-      # Runs after the success or conflict path so we never briefly clear the gate
-      # before the new state is in place. The conflict path passes the just-filed
-      # review ID via `file-review.outputs.review-id`; the filter excludes that ID so
-      # we don't dismiss our own fresh review. In the success path the input is empty
-      # and every active bot CHANGES_REQUESTED review is fair game.
-      #
-      # The bot login string is the same one tracked by `gitIgnoredAuthors` in
-      # renovate.json; if the helper app is recreated, both values need to be updated
-      # together (see .claude/CLAUDE.md "Renovate auto-commit helper").
-
-      - name: Dismiss prior bot CHANGES_REQUESTED reviews
-        env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
-          REPO: ${{ github.repository }}
-          PR: ${{ github.event.pull_request.number }}
-          EXCLUDE_ID: ${{ steps.file-review.outputs.review-id }}
-          DISMISS_MESSAGE: ${{ steps.ratify.outputs.conflicts == '' && 'Resolved by fresh evaluation.' || 'Superseded by fresh evaluation.' }}
-        run: |
-          set -euo pipefail
-          BASE_FILTER='.user.login == "unnatural-designs-renovate-helper[bot]" and .state == "CHANGES_REQUESTED"'
-          if [ -n "${EXCLUDE_ID}" ]; then
-            JQ_FILTER=".[] | select(${BASE_FILTER} and .id != ${EXCLUDE_ID}) | .id"
-          else
-            JQ_FILTER=".[] | select(${BASE_FILTER}) | .id"
-          fi
-          REVIEWS=$(gh api "repos/${REPO}/pulls/${PR}/reviews" --jq "${JQ_FILTER}")
-          while IFS= read -r review_id; do
-            [ -z "${review_id}" ] && continue
-            gh api -X PUT \
-              "repos/${REPO}/pulls/${PR}/reviews/${review_id}/dismissals" \
-              -f message="${DISMISS_MESSAGE}" \
-              -f event=DISMISS
-          done <<< "${REVIEWS}"

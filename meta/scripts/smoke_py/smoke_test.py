@@ -1,4 +1,4 @@
-"""Smoke test for the pyproject -> uv.lock -> requirements_lock -> pip.parse chain.
+"""Smoke test for the pyproject -> uv.lock -> pip.parse chain.
 
 Deleted once the chain is verified end-to-end; see the BUILD file for context.
 """
