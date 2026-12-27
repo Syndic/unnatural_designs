@@ -56,6 +56,10 @@ class TestMain(unittest.TestCase):
                 self.assertEqual(branch_kinds.main(), 0)
             return output.read_text(encoding="utf-8")
 
+    def test_a_run_outside_actions_prints_and_writes_nothing(self):
+        with patch.dict(os.environ, {"GITHUB_REF": "refs/heads/main"}, clear=True):
+            self.assertEqual(branch_kinds.main(), 0)
+
     def test_a_push_to_main_applies(self):
         self.assertEqual(self.emitted("", "refs/heads/main"), "kind=other\n")
 

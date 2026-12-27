@@ -4,9 +4,12 @@ Both take `bazel query`'s answer as a list of labels, so the fixtures are label 
 query is CI's.
 """
 
+import subprocess
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
-from meta.scripts.releases import check_publishing_targets, check_source_coverage
+from meta.scripts.releases import bazel_query, check_publishing_targets, check_source_coverage
 from meta.scripts.releases.bazel_query import bazel_flags
 from meta.scripts.releases.check_publishing_targets import PUBLISHING_KINDS, QUERY
 from meta.scripts.releases.ware_registry import Ware
@@ -104,6 +107,52 @@ class TestSourceCoverageCheck(unittest.TestCase):
         ):
             with self.subTest(label=label):
                 self.assertEqual(check_source_coverage.tracked_path(label), path)
+
+
+class TestQuery(unittest.TestCase):
+    def run_query(self, returncode: int, stdout: str = "", stderr: str = ""):
+        result = subprocess.CompletedProcess([], returncode, stdout=stdout, stderr=stderr)
+        with (
+            patch.object(bazel_query, "workspace_root", return_value=Path("/repo")),
+            patch.object(bazel_query.subprocess, "run", return_value=result) as run,
+        ):
+            return bazel_query.query("//...", ["--config=ci"]), run
+
+    def test_it_returns_the_labels_bazel_printed(self):
+        labels, run = self.run_query(0, "//a:b\n\n//c:d\n")
+        self.assertEqual(labels, ["//a:b", "//c:d"])
+        self.assertEqual(
+            run.call_args.args[0], ["bazel", "query", "--config=ci", "//...", "--output=label"]
+        )
+
+    def test_a_failed_query_is_not_an_empty_answer(self):
+        with self.assertRaises(SystemExit) as raised:
+            self.run_query(7, stderr="no such package")
+        self.assertIn("no such package", str(raised.exception))
+
+
+class TestExitStatus(unittest.TestCase):
+    """Each `main` asks its query with the flags it was given and fails on a finding."""
+
+    def status(self, module, labels: list[str]) -> int:
+        with (
+            patch.object(module, "WARES", (_IMAGE,)),
+            patch.object(module, "query", return_value=labels) as query,
+            patch.object(module, "source_patterns", return_value=_PATTERNS, create=True),
+        ):
+            status = module.main(["--", "--config=ci"])
+        self.assertEqual(query.call_args.args[1], ["--config=ci"])
+        return status
+
+    def test_the_publishing_target_check(self):
+        self.assertEqual(self.status(check_publishing_targets, ["//images/base:push"]), 0)
+        self.assertEqual(
+            self.status(check_publishing_targets, ["//images/base:push", "//apps/new:push"]), 1
+        )
+
+    def test_the_source_coverage_check(self):
+        self.assertEqual(self.status(check_source_coverage, ["//images/base:a.sh", "@x//:y"]), 0)
+        self.assertEqual(self.status(check_source_coverage, ["//libs/shared:a.sh"]), 1)
 
 
 if __name__ == "__main__":

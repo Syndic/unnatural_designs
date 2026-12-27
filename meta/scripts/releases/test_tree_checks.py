@@ -2,9 +2,11 @@
 file classification. Each fails on a fixture that breaks it; the real tree is CI's to run them on,
 except where a test below says it reads the real registry or sets."""
 
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from meta.scripts.path_classification.common_file_pattern_set import COMMON
 from meta.scripts.path_classification.path_classification_pattern_sets import BASE, SETS
@@ -131,6 +133,48 @@ class TestFileClassificationCheck(unittest.TestCase):
         orphan = _IMAGE._replace(source_set="missing")
         with self.assertRaises(SystemExit):
             check_file_classification.findings(["images/base/a.sh"], (orphan,), _SETS, _COMMON)
+
+
+class TestExitStatus(_Tree):
+    """Each `main` reports its findings as a failing status, over the registry it is handed."""
+
+    def status(self, module, *wares: Ware) -> int:
+        with (
+            patch.object(module, "workspace_root", return_value=self.root),
+            patch.object(module, "WARES", wares or (_IMAGE, _TOOL)),
+            patch.object(module, "SETS", _SETS, create=True),
+        ):
+            return module.main()
+
+    def test_the_registry_check_passes_a_sound_registry_and_fails_a_broken_one(self):
+        self.assertEqual(self.status(check_ware_registry), 0)
+        self.assertEqual(self.status(check_ware_registry, _IMAGE._replace(source_set="x")), 1)
+
+    def test_the_snapshot_check_passes_snapshots_and_fails_an_exact_version(self):
+        self.assertEqual(self.status(check_snapshot_versions), 0)
+        self.write("images/base/VERSION", "1.0.0\n")
+        self.assertEqual(self.status(check_snapshot_versions), 1)
+
+    def classification_status(self, *files: str) -> int:
+        with (
+            patch.object(check_file_classification, "tracked_files", return_value=list(files)),
+            patch.object(check_file_classification, "COMMON", _COMMON),
+        ):
+            return self.status(check_file_classification)
+
+    def test_the_classification_check_passes_a_classified_tree_and_fails_a_stray_file(self):
+        self.assertEqual(self.classification_status("images/base/a.sh", "README.md"), 0)
+        self.assertEqual(self.classification_status("images/base/a.sh", "newdir/x"), 1)
+
+    def test_tracked_files_are_read_from_git_whole(self):
+        # NUL-separated, so a path git would otherwise quote arrives as it is on disk.
+        listed = subprocess.CompletedProcess([], 0, stdout="a.txt\0dir/b c.txt\0", stderr="")
+        with (
+            patch.object(check_file_classification, "workspace_root", return_value=self.root),
+            patch.object(check_file_classification.subprocess, "run", return_value=listed) as run,
+        ):
+            self.assertEqual(check_file_classification.tracked_files(), ["a.txt", "dir/b c.txt"])
+        self.assertEqual(run.call_args.args[0], ["git", "ls-files", "-z"])
 
 
 class TestTheRealRegistry(unittest.TestCase):
