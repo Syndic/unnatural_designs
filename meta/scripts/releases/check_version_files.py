@@ -11,7 +11,8 @@ target branch (`branch_kinds.py`):
 - On an EBF release branch, the ware its name gives reads the exact version its name gives, the
   next patch on that minor line. Every other ware's version file is as the release tag the branch
   was cut from left it, so a ware released alongside that one still reads an exact version.
-- On every other branch, every ware reads a snapshot version.
+- On every other branch, every ware reads a snapshot version. On a pull request into one, each
+  snapshot names the ware's highest release, or `0.0.0` if it has none.
 
 This module checks the last of these, and only that each version is a snapshot, not which release
 it names. It has no rule for a release branch or an EBF release branch, and a target branch of a
