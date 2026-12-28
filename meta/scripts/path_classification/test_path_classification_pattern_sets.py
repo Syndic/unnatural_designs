@@ -162,13 +162,13 @@ class TestBazelAndBaseImageSets(unittest.TestCase):
 
     def test_base_image_sources(self):
         self.assertEqual(
-            fires("meta/devcontainer-base/scripts/host-state-bridge.sh"), {"base", "changed"}
+            fires("meta/devcontainer_base/scripts/host-state-bridge.sh"), {"base", "changed"}
         )
 
     def test_base_image_readme_also_counts(self):
         # A plain prefix, so the rationale doc rebuilds the image. Cheap, and an allowlist would
         # drift from the directory.
-        self.assertEqual(fires("meta/devcontainer-base/README.md"), {"base", "changed"})
+        self.assertEqual(fires("meta/devcontainer_base/README.md"), {"base", "changed"})
 
     def test_sibling_meta_dir_not_matched(self):
         self.assertEqual(fires("meta/scripts/tree_checks/check_modules.py"), set())
@@ -200,8 +200,8 @@ class TestDevcontainerSets(unittest.TestCase):
         # The bypass the membership closes: edit the image's own sources and drop their pattern in
         # the same commit. Without the module in `base`, the publish gate and the base-image smoke
         # test both stand down on the one commit that most needs them.
-        doctored = tuple(p for p in BASE if "devcontainer-base" not in p)
-        changed = ["meta/devcontainer-base/scripts/host-state-bridge.sh", _SETS_MODULE]
+        doctored = tuple(p for p in BASE if "devcontainer_base" not in p)
+        changed = ["meta/devcontainer_base/scripts/host-state-bridge.sh", _SETS_MODULE]
         self.assertTrue(
             any(re.search(p, f) for p in doctored for f in changed),
             "a commit that removes the base-image pattern must still classify as a base change, "
@@ -283,8 +283,8 @@ _SAMPLE_PATHS = (
     ".bazelversion",
     "vendor/MODULE.bazel",
     "MODULE.bazel.lock",
-    "meta/devcontainer-base/scripts/host-state-bridge.sh",
-    "meta/devcontainer-base/README.md",
+    "meta/devcontainer_base/scripts/host-state-bridge.sh",
+    "meta/devcontainer_base/README.md",
     "meta/scripts/tree_checks/check_modules.py",
     _SETS_MODULE,
     ".devcontainer/devcontainer.json",

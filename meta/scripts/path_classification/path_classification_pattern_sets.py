@@ -67,7 +67,7 @@ BASE = (
     # A plain prefix rather than a per-file allowlist. The README under here is rationale rather
     # than build input, but the image is cheap to rebuild and an allowlist would drift from the
     # directory.
-    r"^meta/devcontainer-base/",
+    r"^meta/devcontainer_base/",
     *BAZEL,
 )
 

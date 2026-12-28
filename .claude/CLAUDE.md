@@ -19,7 +19,7 @@ A missing host tool is a signal to use the container, never to provision it on t
 `pip`/`brew`/`go install`, no `uvx`/`npx` to dodge the container (host-version drift, and it won't
 satisfy the `language: unsupported` pre-commit hooks anyway). Commits especially — hooks resolve
 tools from PATH and signing needs the bridged SSH agent; see "Signed commits under the devcontainer
-CLI" in [`meta/devcontainer-base/README.md`](../meta/devcontainer-base/README.md).
+CLI" in [`meta/devcontainer_base/README.md`](../meta/devcontainer_base/README.md).
 
 **`gh` is a host command, and the image deliberately does not carry it.** None of those reasons
 reach it: it talks to the GitHub API and never reads, builds or tests the tree, no pre-commit hook
@@ -495,7 +495,7 @@ package it is bumping — and commits them back to the PR via a dedicated GitHub
   `MODULE.bazel` is *not* in this set — its `use_repo` tracks only direct imports, which a version
   bump leaves unchanged.
 - **The devcontainer base-image pin rides it too.** `.devcontainer/Dockerfile`'s `FROM` digest is
-  derived from `//meta/devcontainer-base:image`, which is assembled over the
+  derived from `//meta/devcontainer_base:image`, which is assembled over the
   `devcontainers_base_debian` pull — so a `MODULE.bazel` bump restales it. The workflow rebuilds the
   image and rewrites the pin (`meta/scripts/derived_files/sync_base_image_pin.py`) *after* `bazel
   mod deps`, so the image is built against the settled lock. Runs `--config=local`, since this job
@@ -620,7 +620,7 @@ The cost is one extra Renovate job a month, against a repo that runs them severa
 The container-side host plumbing — worktree git resolution, the host timezone, the shared git index
 across two stat domains, and signed commits under the `devcontainer` CLI — is **not documented
 here**. It ships as a shared base image, and its canonical home is
-[`meta/devcontainer-base/README.md`](../meta/devcontainer-base/README.md), so `Syndic/.dotfiles`
+[`meta/devcontainer_base/README.md`](../meta/devcontainer_base/README.md), so `Syndic/.dotfiles`
 reads one copy instead of a fork of this file that drifts.
 
 What is local to this repo:

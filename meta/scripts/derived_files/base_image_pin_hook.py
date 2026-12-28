@@ -28,7 +28,7 @@ import sys
 from meta.scripts.derived_files.sync_base_image_pin import main as sync_pin
 from meta.scripts.path_classification.path_classification_pattern_sets import BASE
 
-_IMAGE_TARGET = "//meta/devcontainer-base:image"
+_IMAGE_TARGET = "//meta/devcontainer_base:image"
 
 
 def matching(files: list[str], patterns: tuple[str, ...] = BASE) -> list[str]:

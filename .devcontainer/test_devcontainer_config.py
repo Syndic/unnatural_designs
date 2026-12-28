@@ -20,7 +20,7 @@ Six couplings live across those files and none of them fails loudly:
     per-arch sha512 pin that renovate.json can read. A pin Renovate cannot see goes stale, and
     nothing notices until the next version bump fails the image build.
 
-The rationale for the first three is in meta/devcontainer-base/README.md, "Consuming the
+The rationale for the first three is in meta/devcontainer_base/README.md, "Consuming the
 image"; for the mounts — which are this repo's, not the base image's — it is in
 .claude/CLAUDE.md, "Devcontainer cache volumes"; for the release pins, README "Release binaries".
 The parsing helpers are pure so they can be exercised directly, same split as the shell tests
@@ -526,7 +526,7 @@ class TestVerifiedReleaseDownloads(unittest.TestCase):
     are out of scope.
     """
 
-    # The base image is published for these (meta/devcontainer-base/BUILD.bazel), and each is a
+    # The base image is published for these (meta/devcontainer_base/BUILD.bazel), and each is a
     # `dpkg --print-architecture` value the install RUNs switch on.
     _ARCHES = ("amd64", "arm64")
     _VERSION_ARG_RE = re.compile(

@@ -3,7 +3,7 @@ load("@unnatural_designs_pypi//:requirements.bzl", "requirement")
 
 # The host stub is shell (it runs before any container exists), but its decision logic is
 # unit-tested from Python so it rides the authoritative `bazel test //...` gate. The shared
-# library it feeds is tested in //meta/devcontainer-base.
+# library it feeds is tested in //meta/devcontainer_base.
 py_test(
     name = "test_initialize",
     size = "small",
@@ -51,7 +51,7 @@ py_test(
     srcs = ["test_base_image_pin.py"],
     data = [
         "Dockerfile",
-        "//meta/devcontainer-base:image",
+        "//meta/devcontainer_base:image",
     ],
     main = "test_base_image_pin.py",
     deps = [

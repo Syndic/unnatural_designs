@@ -10,7 +10,7 @@ modules importing it is [../README.md](../README.md)'s "`uv run` or a bare `pyth
 
 `runfiles_root.py` is the repository root as a test sees it, and every test that reads a file by
 path builds it from `RUNFILES_ROOT`. Its library is visible beyond `//meta/scripts` because
-`.devcontainer/` and `meta/devcontainer-base/` import it too. Why it is the runfiles tree and never
+`.devcontainer/` and `meta/devcontainer_base/` import it too. Why it is the runfiles tree and never
 `.resolve()`d is its docstring; tests reading generated data deps fail if that ever changes.
 
 `shell.py` reads commands out of a `run:` script, so the classifier's `--emit` reader and

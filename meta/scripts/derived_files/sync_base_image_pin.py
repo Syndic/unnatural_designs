@@ -8,7 +8,7 @@ as a dependency it would instead take a publish plus a Renovate round-trip to ca
 pin would name a superseded image the whole time.
 
 The consequence to know: between a merge and the publish job finishing, and on any branch that
-edits `meta/devcontainer-base/`, the pinned digest names an image that is not in the registry yet.
+edits `meta/devcontainer_base/`, the pinned digest names an image that is not in the registry yet.
 Point the override at the last published one to get a working container meanwhile:
 
     DEVCONTAINER_BASE_IMAGE=ghcr.io/syndic/unnatural_designs-devcontainer-base:latest \
@@ -20,7 +20,7 @@ validates the new one.
 
 Usage (the build has to come first — this reads its output, it does not run Bazel):
 
-    bazel build //meta/devcontainer-base:image
+    bazel build //meta/devcontainer_base:image
     python3 -m meta.scripts.derived_files.sync_base_image_pin            # rewrite the pin
 
 Three callers, one per source of change: the `base-image-pin` pre-commit hook for our own edits,
@@ -48,7 +48,7 @@ _PIN_RE = re.compile(
 
 _DEFAULT_DOCKERFILE = Path(".devcontainer/Dockerfile")
 # `bazel build` leaves the OCI layout under the convenience symlink.
-_DEFAULT_LAYOUT = Path("bazel-bin/meta/devcontainer-base/image")
+_DEFAULT_LAYOUT = Path("bazel-bin/meta/devcontainer_base/image")
 
 
 # ── Pure functions (the part the tests exercise) ──────────────────────────────
@@ -100,7 +100,7 @@ def main(argv: list[str] | None = None) -> int:
         "--layout-dir",
         type=Path,
         default=_DEFAULT_LAYOUT,
-        help="OCI layout directory built by //meta/devcontainer-base:image.",
+        help="OCI layout directory built by //meta/devcontainer_base:image.",
     )
     parser.add_argument(
         "--print-pinned",
@@ -119,7 +119,7 @@ def main(argv: list[str] | None = None) -> int:
     index = args.layout_dir / "index.json"
     if not index.exists():
         print(
-            f"{index} not found — run `bazel build //meta/devcontainer-base:image` first.",
+            f"{index} not found — run `bazel build //meta/devcontainer_base:image` first.",
             file=sys.stderr,
         )
         return 2

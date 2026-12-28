@@ -11,7 +11,7 @@ So the root is this module's own location, four levels up and unresolved. Outsid
 run straight from the checkout — the same expression names the checkout, which is also correct.
 
 Every test that reads a file by path builds it from `RUNFILES_ROOT`. The ones that read generated
-deps, `//meta/devcontainer-base:test_image_layers` and `//.devcontainer:test_base_image_pin`,
+deps, `//meta/devcontainer_base:test_image_layers` and `//.devcontainer:test_base_image_pin`,
 are what fail if this ever resolves.
 """
 

@@ -320,7 +320,7 @@ class WiringTest(unittest.TestCase):
             s
             for s in _JOBS["build-and-smoke-test"]["steps"]
             if s.get("uses") == "./.github/actions/setup-bazel-remote"
-            or "//meta/devcontainer-base:load" in s.get("run", "")
+            or "//meta/devcontainer_base:load" in s.get("run", "")
         ]
         self.assertEqual(len(load_steps), 2, "expected the Bazel setup and the `:load` step")
         self.assertEqual(job_condition(_JOBS["base-image"]), _FROM_TREE)

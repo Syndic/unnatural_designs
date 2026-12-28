@@ -356,10 +356,10 @@ neither a docker client nor a mounted socket).
 
 | command | needs |
 | --- | --- |
-| `bazel build //meta/devcontainer-base:image` | nothing — runs in the devcontainer |
-| `bazel test //meta/devcontainer-base/...` | nothing — layer layout and modes are asserted from the tars |
-| `bazel run //meta/devcontainer-base:load` | a Docker daemon; loads `devcontainer-base:ci` |
-| `bazel run //meta/devcontainer-base:push` | credentials; pushes the index, no daemon |
+| `bazel build //meta/devcontainer_base:image` | nothing — runs in the devcontainer |
+| `bazel test //meta/devcontainer_base/...` | nothing — layer layout and modes are asserted from the tars |
+| `bazel run //meta/devcontainer_base:load` | a Docker daemon; loads `devcontainer-base:ci` |
+| `bazel run //meta/devcontainer_base:push` | credentials; pushes the index, no daemon |
 
 Because `pkg_tar` pins timestamps, rebuilds are byte-identical and the image digest is stable —
 so the same source produces the same digest on any machine. A `docker build` never did: it bakes

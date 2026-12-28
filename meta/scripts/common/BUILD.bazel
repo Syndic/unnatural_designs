@@ -43,7 +43,7 @@ py_library(
     srcs = ["runfiles_root.py"],
     visibility = [
         "//.devcontainer:__pkg__",
-        "//meta/devcontainer-base:__pkg__",
+        "//meta/devcontainer_base:__pkg__",
         "//meta/scripts:__subpackages__",
     ],
 )

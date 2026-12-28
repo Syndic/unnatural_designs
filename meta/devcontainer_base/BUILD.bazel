@@ -74,7 +74,7 @@ oci_image_index(
     visibility = ["//.devcontainer:__pkg__"],
 )
 
-# `bazel run //meta/devcontainer-base:load` puts the image in the local Docker daemon as
+# `bazel run //meta/devcontainer_base:load` puts the image in the local Docker daemon as
 # devcontainer-base:ci — what CI's smoke test runs, and what Phase 3's BASE_IMAGE override
 # points at when testing a base change against this repo's own devcontainer.
 #
