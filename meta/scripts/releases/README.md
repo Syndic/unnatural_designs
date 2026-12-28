@@ -6,14 +6,15 @@ vocabulary is the root [`CONTEXT.md`](../../../CONTEXT.md)'s, under "Releases", 
 what is here and decide nothing themselves.
 
 [`ware_registry.py`](ware_registry.py) is the registry: constants and nothing else, one record per
-ware. A ware's source file pattern set is named there and defined in
-[`path_classification/`](../path_classification/README.md), as is the common file pattern set.
+ware. A ware's source file pattern set is named there and built in [`sources.py`](sources.py) from
+the common file pattern set and the ware's own patterns. Those, and the repository file pattern
+set, are defined in [`path_classification/`](../path_classification/README.md).
 
 | Module                         | Holds                                                                                   | CI job                                 |
 | ------------------------------ | --------------------------------------------------------------------------------------- | -------------------------------------- |
 | `check_ware_registry.py`       | each ware names a directory, a version file that parses, and a pattern set that exists    | `Ware registry check`                  |
 | `check_version_files.py`       | each version file holds the version its branch calls for                                  | `Version file check`                   |
-| `check_file_classification.py` | each tracked file is a ware's or common, and none is both                                 | `File classification check`            |
+| `check_file_classification.py` | each tracked file is a ware's or the repository's, none both                              | `File classification check`            |
 | `check_publishing_targets.py`  | the build's publishing targets and the registry's are the same set                       | `Unregistered publishing target check` |
 | `check_source_coverage.py`     | each ware's pattern set matches every checked-in input of its publishing target          | `Source coverage check`                |
 | `check_pr_title.py`            | a PR's title is conventional, and neither `feat` nor `!` into an EBF release branch       | `Conventional PR title check`          |

@@ -252,10 +252,10 @@ not always run belongs in the manifest's not-required list, and work it should s
 belongs behind a step-level condition. A check whose rule differs by branch needs neither: it
 picks the rule itself, as `Version file check` does (`meta/scripts/releases/README.md`).
 
-## Path-classification pattern sets live in one module
+## Path-classification pattern sets CI gates on live in one module
 
 `meta/scripts/path_classification/path_classification_pattern_sets.py` defines every named pattern
-set the repo classifies paths against. They are module-level constants composed by set union, so
+set CI and the pre-commit hooks classify paths against. They are module-level constants composed by set union, so
 composition is the language's rather than something this repo implements. Consumers of the
 classifier name a set rather than restating a pattern. Two other pre-commit hooks — `uv-lock-fresh`
 and `bazel-mod-tidy` — still carry their own overlapping `files:` regexes, deliberately: neither has
@@ -287,15 +287,14 @@ from there:
   the pin rewrite concurrently, where a read can catch the other's truncating write mid-flight.
   Serial makes any split sequential, and both halves of the hook's work are idempotent under
   repetition, so a repeat costs a process spawn against a warm Bazel cache.
-- **A ware's source file pattern set is one of these sets, named by the ware registry.**
-  `meta/scripts/releases/ware_registry.py` lists each ware with its version file, its source file
-  pattern set and its publishing target; `BASE` is the base image's. So widening `BASE` now also
-  widens what counts as a change to the base image, and `Source coverage check` fails a build
-  input of the ware's publishing target that its set misses.
-- **`COMMON`, the common file pattern set, is every tracked file that belongs to no ware, and has
-  a module of its own**, `common_file_pattern_set.py`. `File classification check` holds each
-  tracked file to a ware's set or `COMMON`, and to never both. Why it is not in the module this
-  section is about is at the top of its own.
+- **The sets that say which ware a file counts toward are not in that module.** `COMMON` (every
+  ware), each ware's own `SOURCES` (one ware) and `REPO` (no ware) each have a module of their
+  own, so an edit to one counts toward exactly the wares it describes;
+  `meta/scripts/path_classification/README.md` has the layout. `BAZEL` and `BASE` are built from
+  them, so the base image's publish gate cannot miss a file that counts toward its version.
+  `File classification check` holds each tracked file to a ware's set or `REPO`, and to never
+  both, and `Source coverage check` fails a build input of a ware's publishing target that its
+  set misses.
 - **`//meta/scripts/path_classification:test_classify_changed_paths` deliberately does not test the
   sets.** It covers the classifier only — `TestSelect` reads `SETS` because resolving a caller's
   name against them is what `select` does, but asserts nothing about their contents.

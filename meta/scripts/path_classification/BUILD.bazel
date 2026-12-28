@@ -14,6 +14,10 @@ py_library(
     name = "path_classification_pattern_sets_lib",
     srcs = ["path_classification_pattern_sets.py"],
     visibility = ["//meta/scripts:__subpackages__"],
+    deps = [
+        ":common_file_pattern_set_lib",
+        "//meta/scripts/path_classification/ware_pattern_sets:ware_pattern_sets_lib",
+    ],
 )
 
 py_test(
@@ -33,8 +37,8 @@ py_test(
     ],
 )
 
-# The files that belong to no ware. Apart from the sets above because each of those carries their
-# module's path, and a ware's set is among them.
+# What every ware is built from. A module of its own, so an edit to it counts toward every ware
+# and an edit to any other set does not. Each ware's own patterns are in //…/ware_pattern_sets.
 py_library(
     name = "common_file_pattern_set_lib",
     srcs = ["common_file_pattern_set.py"],
@@ -42,13 +46,34 @@ py_library(
 )
 
 py_test(
-    name = "test_common_file_pattern_set",
+    name = "test_source_file_pattern_sets",
     size = "small",
-    srcs = ["test_common_file_pattern_set.py"],
-    main = "test_common_file_pattern_set.py",
+    srcs = ["test_source_file_pattern_sets.py"],
+    main = "test_source_file_pattern_sets.py",
     deps = [
         ":common_file_pattern_set_lib",
         ":path_classification_pattern_sets_lib",
+        "//meta/scripts/path_classification/ware_pattern_sets:ware_pattern_sets_lib",
+    ],
+)
+
+# The files that belong to no ware.
+py_library(
+    name = "repository_file_pattern_set_lib",
+    srcs = ["repository_file_pattern_set.py"],
+    visibility = ["//meta/scripts:__subpackages__"],
+)
+
+py_test(
+    name = "test_repository_file_pattern_set",
+    size = "small",
+    srcs = ["test_repository_file_pattern_set.py"],
+    main = "test_repository_file_pattern_set.py",
+    deps = [
+        ":common_file_pattern_set_lib",
+        ":path_classification_pattern_sets_lib",
+        ":repository_file_pattern_set_lib",
+        "//meta/scripts/path_classification/ware_pattern_sets:ware_pattern_sets_lib",
     ],
 )
 

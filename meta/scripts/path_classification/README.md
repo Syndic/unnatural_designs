@@ -11,13 +11,28 @@ which matters in the job that feeds a required check. The constants carry their 
 neither this file nor the workflows restate which paths are in a set.
 
 Every set there matches the module's own path, so an edit to a set re-runs whatever that set
-gates. A set can also be a ware's *source file pattern set*: the
-[ware registry](../releases/ware_registry.py) names one per ware, and `BASE` is the base image's.
+gates.
 
-`common_file_pattern_set.py` defines `COMMON`, the *common file pattern set*: every tracked file
-that belongs to no ware. It gates nothing, and no caller selects it by name. It is a module of its
-own because a set in the first module would match that module's path, which `BASE` already
-claims, and no file may be both common and a ware's.
+Three more kinds of set say which ware a file counts toward, for the release checks in
+[`releases/`](../releases/README.md). Each is defined in a module of its own and matches that
+module, so an edit to one counts toward exactly the wares it describes:
+
+- `COMMON`, in `common_file_pattern_set.py`, matches what every ware is built from. A change
+  under it is a change to every ware.
+- `SOURCES`, in one module per ware under `ware_pattern_sets/`, matches what else that ware is
+  built from. A change under it is a change to that ware.
+- `REPO`, in `repository_file_pattern_set.py`, matches every file that belongs to no ware. A
+  change under it is a change to no ware.
+
+A ware's *source file pattern set* is `COMMON` and its own `SOURCES`, joined for every ware in
+[`releases/sources.py`](../releases/sources.py). Registering a ware is a new module under
+`ware_pattern_sets/`, an entry in that join, and an entry in the
+[ware registry](../releases/ware_registry.py).
+
+The sets CI gates on are built from these where they mean the same files: `BAZEL` holds `COMMON`'s
+manifests, and `BASE`, the base image's publish gate, holds that ware's whole source file pattern
+set. So `path_classification_pattern_sets.py` itself is the repository's, and an edit to a set
+only CI reads counts toward no ware.
 
 `classify_changed_paths.py` and
 [`derived_files/base_image_pin_hook.py`](../derived_files/base_image_pin_hook.py) are its consumers.

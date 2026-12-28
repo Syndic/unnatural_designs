@@ -16,8 +16,8 @@ from collections.abc import Iterable, Mapping
 from pathlib import Path
 
 from meta.scripts.common.workspace import exit_status, workspace_root
-from meta.scripts.path_classification.path_classification_pattern_sets import SETS
 from meta.scripts.releases import versions
+from meta.scripts.releases.sources import SOURCE_SETS
 from meta.scripts.releases.ware_registry import REGISTRY, WARES, Ware
 
 
@@ -45,7 +45,7 @@ def findings(root: Path, wares: Iterable[Ware], sets: Mapping[str, tuple[str, ..
 
 
 def main() -> int:
-    found = findings(workspace_root(), WARES, SETS)
+    found = findings(workspace_root(), WARES, SOURCE_SETS)
     for line in found:
         print(line)
     if not found:

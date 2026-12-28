@@ -2,28 +2,32 @@
 file classification. Each fails on a fixture that breaks it; the real tree is CI's to run them on,
 except where a test below says it reads the real registry or sets."""
 
+import importlib
 import os
+import pkgutil
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from meta.scripts.path_classification import ware_pattern_sets
 from meta.scripts.path_classification.common_file_pattern_set import COMMON
-from meta.scripts.path_classification.path_classification_pattern_sets import BASE, SETS
+from meta.scripts.path_classification.repository_file_pattern_set import REPO
+from meta.scripts.path_classification.ware_pattern_sets import devcontainer_base
 from meta.scripts.releases import (
     check_file_classification,
     check_version_files,
     check_ware_registry,
 )
 from meta.scripts.releases.branch_kinds import EBF, OTHER, RELEASE
-from meta.scripts.releases.sources import matches
+from meta.scripts.releases.sources import SOURCE_SETS, matches
 from meta.scripts.releases.ware_registry import WARES, Ware
 
 _IMAGE = Ware("images/base", "images/base/VERSION", "image", "//images/base:push")
 _TOOL = Ware("tools/thing", "tools/thing/pyproject.toml", "tool", "//tools/thing:push")
 _SETS = {"image": (r"^images/base/", r"^MODULE\.bazel$"), "tool": (r"^tools/thing/",)}
-_COMMON = (r"^docs/", r"^README\.md$", r"^tools/")
+_REPO = (r"^docs/", r"^README\.md$", r"^tools/")
 
 
 class _Tree(unittest.TestCase):
@@ -117,9 +121,9 @@ class TestVersionFileCheck(_Tree):
 
 class TestFileClassificationCheck(unittest.TestCase):
     def findings(self, *files: str) -> list[str]:
-        return check_file_classification.findings(files, (_IMAGE, _TOOL), _SETS, _COMMON)
+        return check_file_classification.findings(files, (_IMAGE, _TOOL), _SETS, _REPO)
 
-    def test_a_file_in_one_wares_set_or_in_common_passes(self):
+    def test_a_file_in_one_wares_set_or_the_repositorys_passes(self):
         self.assertEqual(
             self.findings(
                 "images/base/a.sh", "MODULE.bazel", "docs/x.md", "README.md", "tools/o/x"
@@ -131,9 +135,9 @@ class TestFileClassificationCheck(unittest.TestCase):
         (finding,) = self.findings("images/base/a.sh", "newdir/file.txt")
         self.assertTrue(finding.startswith("newdir/file.txt:1: matches no ware's"))
 
-    def test_a_file_in_common_and_a_wares_set_fails(self):
+    def test_a_file_in_the_repositorys_set_and_a_wares_fails(self):
         (finding,) = self.findings("tools/thing/main.py")
-        self.assertIn("the common file pattern set and the source file pattern set", finding)
+        self.assertIn("the repository file pattern set and the source file pattern set", finding)
         self.assertIn("`tools/thing`", finding)
 
     def test_a_file_in_two_wares_sets_passes(self):
@@ -145,7 +149,7 @@ class TestFileClassificationCheck(unittest.TestCase):
     def test_a_ware_naming_no_pattern_set_is_an_error_not_an_empty_set(self):
         orphan = _IMAGE._replace(source_set="missing")
         with self.assertRaises(SystemExit):
-            check_file_classification.findings(["images/base/a.sh"], (orphan,), _SETS, _COMMON)
+            check_file_classification.findings(["images/base/a.sh"], (orphan,), _SETS, _REPO)
 
 
 class TestExitStatus(_Tree):
@@ -155,7 +159,7 @@ class TestExitStatus(_Tree):
         with (
             patch.object(module, "workspace_root", return_value=self.root),
             patch.object(module, "WARES", wares or (_IMAGE, _TOOL)),
-            patch.object(module, "SETS", _SETS, create=True),
+            patch.object(module, "SOURCE_SETS", _SETS, create=True),
         ):
             return module.main()
 
@@ -189,7 +193,7 @@ class TestExitStatus(_Tree):
     def classification_status(self, *files: str) -> int:
         with (
             patch.object(check_file_classification, "tracked_files", return_value=list(files)),
-            patch.object(check_file_classification, "COMMON", _COMMON),
+            patch.object(check_file_classification, "REPO", _REPO),
         ):
             return self.status(check_file_classification)
 
@@ -215,16 +219,30 @@ class TestTheRealRegistry(unittest.TestCase):
         ware = WARES[0]
         self.assertEqual(ware.name, "meta/devcontainer-base")
         self.assertEqual(ware.version_file, "meta/devcontainer-base/VERSION")
-        self.assertIs(SETS[ware.source_set], BASE)
+        self.assertEqual(SOURCE_SETS[ware.source_set], (*COMMON, *devcontainer_base.SOURCES))
         self.assertEqual(ware.publishing_target, "//meta/devcontainer-base:push")
 
     def test_every_version_file_is_in_its_own_wares_set(self):
-        # Otherwise the file classification check would want it in COMMON, where a release's
+        # Otherwise the file classification check would want it in REPO, where a release's
         # version commit would read as touching no ware.
         for ware in WARES:
             with self.subTest(ware=ware.name):
-                self.assertTrue(matches(ware.version_file, SETS[ware.source_set]))
-                self.assertFalse(matches(ware.version_file, COMMON))
+                self.assertTrue(matches(ware.version_file, SOURCE_SETS[ware.source_set]))
+                self.assertFalse(matches(ware.version_file, REPO))
+
+    def test_every_wares_own_patterns_are_some_registered_wares(self):
+        # A module under ware_pattern_sets/ that no ware names counts toward nothing, and the
+        # repository set leaves that directory's modules out, so nothing else would say so.
+        named = {SOURCE_SETS[ware.source_set] for ware in WARES}
+        for info in pkgutil.iter_modules(ware_pattern_sets.__path__):
+            with self.subTest(module=info.name):
+                module = importlib.import_module(f"{ware_pattern_sets.__name__}.{info.name}")
+                self.assertIn((*COMMON, *module.SOURCES), named)
+
+    def test_every_wares_set_holds_the_common_set(self):
+        for name, patterns in SOURCE_SETS.items():
+            with self.subTest(source_set=name):
+                self.assertLessEqual(set(COMMON), set(patterns))
 
 
 if __name__ == "__main__":

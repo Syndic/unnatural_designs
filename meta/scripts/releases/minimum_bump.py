@@ -9,10 +9,9 @@ import enum
 from collections.abc import Iterable, Mapping
 from typing import NamedTuple
 
-from meta.scripts.path_classification.path_classification_pattern_sets import SETS
 from meta.scripts.releases import versions
 from meta.scripts.releases.conventional_titles import ChangeKind, change_kind
-from meta.scripts.releases.sources import matches, source_patterns
+from meta.scripts.releases.sources import SOURCE_SETS, matches, source_patterns
 from meta.scripts.releases.versions import Version
 from meta.scripts.releases.ware_registry import Ware
 
@@ -51,7 +50,7 @@ def minimum_bump(
     ware: Ware,
     current_version: Version,
     prs: Iterable[MergedPR],
-    sets: Mapping[str, tuple[str, ...]] = SETS,
+    sets: Mapping[str, tuple[str, ...]] = SOURCE_SETS,
 ) -> Level | None:
     """The lowest level `ware`'s next release may take, or None if it has no unreleased changes.
 

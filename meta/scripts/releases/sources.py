@@ -1,7 +1,9 @@
-"""A ware's source file pattern set, resolved and matched.
+"""Each ware's source file pattern set, built and matched.
 
-The sets themselves are `meta/scripts/path_classification/path_classification_pattern_sets.py`'s; a
-ware names one (`ware_registry.py`).
+A ware's set is the common file pattern set and the ware's own patterns. The join is made here,
+for every ware, so none can leave the common set out. The patterns are
+`meta/scripts/path_classification/`'s: `common_file_pattern_set.py`, and one module per ware under
+`ware_pattern_sets/`. A ware names its set by its key in `SOURCE_SETS` (`ware_registry.py`).
 """
 
 from __future__ import annotations
@@ -9,11 +11,21 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable, Mapping
 
-from meta.scripts.path_classification.path_classification_pattern_sets import SETS
+from meta.scripts.path_classification.common_file_pattern_set import COMMON
+from meta.scripts.path_classification.ware_pattern_sets import devcontainer_base
 from meta.scripts.releases.ware_registry import Ware
 
+# Each ware's own patterns, by the name its registration gives.
+_OWN: dict[str, tuple[str, ...]] = {
+    "devcontainer_base": devcontainer_base.SOURCES,
+}
 
-def source_patterns(ware: Ware, sets: Mapping[str, tuple[str, ...]] = SETS) -> tuple[str, ...]:
+SOURCE_SETS: dict[str, tuple[str, ...]] = {name: (*COMMON, *own) for name, own in _OWN.items()}
+
+
+def source_patterns(
+    ware: Ware, sets: Mapping[str, tuple[str, ...]] = SOURCE_SETS
+) -> tuple[str, ...]:
     """The patterns of `ware`'s source file pattern set.
 
     A ware naming a set that does not exist is an error, not an empty set: read as empty, nothing

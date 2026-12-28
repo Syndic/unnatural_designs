@@ -237,7 +237,7 @@ between them — see [What makes a check binding](#what-makes-a-check-binding) b
 | Secrets check                          | `secrets/` contains no committed files other than `secrets.md`              |
 | Ware registry check                    | every registered ware has a version file that parses and a pattern set      |
 | Version file check                     | every ware's version file holds the version its branch calls for            |
-| File classification check              | every tracked file is some ware's or common, and never both                 |
+| File classification check              | every tracked file is some ware's or the repository's, never both           |
 | No-cgo policy check                    | rejects `import "C"` and transitive deps that compile C/C++/cgo/SWIG        |
 | Unregistered publishing target check   | every `oci_push` in the build is a registered ware's publishing target      |
 | Source coverage check                  | each ware's source file pattern set covers its publishing target's inputs   |
@@ -376,10 +376,10 @@ process reads, and the checks that keep it true.
 - **A ware's version** is in `pyproject.toml` for a Python ware and in a `VERSION` file otherwise.
   On `main` it is a snapshot version, `X.Y.Z+snapshot`, naming the highest release `main` has
   taken, or `0.0.0` before the first.
-- **Every tracked file is a ware's or common.** A ware's source file pattern set matches what it is
-  built from, and the common file pattern set, `COMMON` in
-  [`common_file_pattern_set.py`](meta/scripts/path_classification/common_file_pattern_set.py),
-  matches the files that belong to no ware.
+- **Every tracked file is a ware's or the repository's.** A ware's source file pattern set matches
+  what it is built from: the common file pattern set, which every ware has, and the ware's own
+  patterns. The repository file pattern set matches the files that belong to no ware. All three
+  are defined in [`meta/scripts/path_classification/`](meta/scripts/path_classification/README.md).
   A new top-level directory or root file fails `File classification check` until it is added to
   one of them.
 - **A PR's title is conventional**: `type(scope)!: description`, with the scope and `!` optional

@@ -17,6 +17,11 @@ Patterns are matched with `re.search`, so each one anchors itself.
 
 from __future__ import annotations
 
+# Imported as modules, not names: :test_path_classification_pattern_sets reads every upper-case
+# tuple in this namespace as a set defined here.
+from meta.scripts.path_classification import common_file_pattern_set as common
+from meta.scripts.path_classification.ware_pattern_sets import devcontainer_base
+
 # The module you are reading, as a path. Every set below carries it — directly if it composes no
 # other set, otherwise through the one it composes — because a check's effective domain is part of
 # its logic: dropping a pattern leaves the subject of the check untouched and changes the check's
@@ -53,9 +58,12 @@ SETS_MODULE = (r"^meta/scripts/path_classification/path_classification_pattern_s
 # bazelisk resolves upward to the root copy regardless. If a nested module ever appears, whether it
 # restales the base-image pin deserves a deliberate answer rather than one inherited from a set
 # written for something else.
+#
+# The patterns are the common file pattern set's, since every ware is built from them. That module
+# is here too because it decides what they are.
 BAZEL = (
-    r"^MODULE\.bazel$",
-    r"^\.bazelversion$",
+    *common.BAZEL_MANIFESTS,
+    *common.MODULE,
     *SETS_MODULE,
 )
 
@@ -63,11 +71,12 @@ BAZEL = (
 # patterns deciding whether the gate fires at all. Without the manifests above, Renovate's
 # automerged digest bump would move the pin, skip every base job, and never republish, so the
 # published image would keep the superseded Debian layers and the bump would reach nothing.
+#
+# It holds the base image's whole source file pattern set: its own patterns here, and the common
+# file pattern set through `BAZEL`. So nothing counts toward the ware's version without also
+# reaching this gate.
 BASE = (
-    # A plain prefix rather than a per-file allowlist. The README under here is rationale rather
-    # than build input, but the image is cheap to rebuild and an allowlist would drift from the
-    # directory.
-    r"^meta/devcontainer_base/",
+    *devcontainer_base.SOURCES,
     *BAZEL,
 )
 

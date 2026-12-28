@@ -1,0 +1,9 @@
+load("@rules_python//python:defs.bzl", "py_library")
+
+# Each ware's own source patterns, one module per ware, so an edit to one ware's patterns touches a
+# file no other ware's set matches.
+py_library(
+    name = "ware_pattern_sets_lib",
+    srcs = glob(["*.py"]),
+    visibility = ["//meta/scripts:__subpackages__"],
+)
