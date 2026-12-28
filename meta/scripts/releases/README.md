@@ -22,12 +22,12 @@ The first five are in `ci.yml`: three read only the tree's declarations and are 
 and the two that run `bazel query` are content checks. The title check reads a pull request and
 nothing in the tree, so it has a workflow of its own, `pr-title.yml`, with no `push` trigger.
 
-`check_version_files.py` picks its rule by the kind of branch the run answers for, which
-[`branch_kinds.py`](branch_kinds.py) computes from a pull request's base or else the branch
-pushed to: `release` for a release branch cut from main, `ebf` for an EBF release branch, `other`
-for anything else. On `other`, each version file reads `X.Y.Z+snapshot`. It has no rule for
-`release` or `ebf`, whose version files are exact, and a kind with no rule fails. So the job
-runs under one name on every branch, with no conditional step.
+`check_version_files.py` picks its rule by the kind of the run's target branch: a pull request's
+base branch, or else the branch pushed to ([`branch_kinds.py`](branch_kinds.py)). The kind is
+`release` for a release branch cut from main, `ebf` for an EBF release branch, and `other` for
+anything else. On `other`, each version file reads `X.Y.Z+snapshot`. It has no rule for `release`
+or `ebf`, whose version files are exact, and a kind with no rule fails. So the job runs under one
+name on every branch, with no conditional step.
 
 [`conventional_titles.py`](conventional_titles.py) maps a title to a change kind, and
 [`minimum_bump.py`](minimum_bump.py) turns the kinds of the PRs that touched a ware into the least

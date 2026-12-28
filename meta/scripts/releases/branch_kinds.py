@@ -1,11 +1,11 @@
-"""Which kind of branch a workflow run answers for: a release branch, an EBF release branch, or
-any other.
+"""The kind of a workflow run's target branch: a release branch, an EBF release branch, or any
+other.
 
 A check whose rule depends on the branch decides it here, inside the check, because a required
 job may carry no job-level `if:`, and its workflow no base-branch filter (.claude/CLAUDE.md, "A
 required check cannot be filtered at the trigger").
 
-The branch a run answers for is the one its result binds: a pull request's base, and otherwise the
+A run's target branch is the branch its result gates: a pull request's base branch, or else the
 branch pushed to.
 """
 
@@ -28,7 +28,7 @@ def branch_kind(branch: str) -> str:
 
 
 def target_branch(base_ref: str, ref: str) -> str:
-    """The branch a run answers for, from `GITHUB_BASE_REF` and `GITHUB_REF`.
+    """A run's target branch, from `GITHUB_BASE_REF` and `GITHUB_REF`.
 
     `GITHUB_BASE_REF` is set only on a pull request, and is its base branch's name. A ref that is
     not a branch (a tag, a pull request's merge ref with no base) yields the empty string, which

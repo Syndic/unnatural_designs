@@ -132,8 +132,8 @@ jobs:
           python-version-file: .python-version
       - run: python3 -m meta.scripts.releases.check_ware_registry
 
-  # One name on every branch: the check picks its rule by the kind of branch the run answers for,
-  # so no step here is conditional.
+  # One name on every branch: the check picks its rule by the kind of the run's target branch, so
+  # no step here is conditional.
   version-file-check:
     name: Version file check
     runs-on: ubuntu-latest

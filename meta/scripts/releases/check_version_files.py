@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Holds every registered ware's version file to the version its branch calls for.
 
-The rule is chosen by the kind of branch the run answers for (`branch_kinds.py`), so the check
-runs, under one name, on every branch:
+The rule is chosen by the kind of the run's target branch (`branch_kinds.py`), so the check runs,
+under one name, on every branch:
 
 - On any branch that is no release branch, each version file reads a snapshot version,
   `X.Y.Z+snapshot` (root `CONTEXT.md`, "Snapshot version").
