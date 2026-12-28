@@ -7,10 +7,11 @@ a ware names. The vocabulary (ware, source file pattern set, snapshot version) i
 `CONTEXT.md`'s, under "Releases"; the release model is `docs/adr/0004`.
 
 Registering a ware is adding an entry here and a version file reading `0.0.0+snapshot`. The checks
-beside this module hold the rest: `check_ware_registry` the entry itself, `check_snapshot_versions`
-the version on main, `check_file_classification` that every tracked file is some ware's or common,
-`check_publishing_targets` that nothing publishes unregistered, and `check_source_coverage` that
-the named pattern set covers what the publishing target is built from.
+beside this module hold the rest: `check_ware_registry` the entry itself, `check_version_files`
+the version its branch calls for, `check_file_classification` that every tracked file is some
+ware's or common, `check_publishing_targets` that nothing publishes unregistered, and
+`check_source_coverage` that the named pattern set covers what the publishing target is built
+from.
 """
 
 from __future__ import annotations

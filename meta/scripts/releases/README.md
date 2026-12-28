@@ -12,7 +12,7 @@ ware. A ware's source file pattern set is named there and defined in
 | Module                         | Holds                                                                                   | CI job                                 |
 | ------------------------------ | --------------------------------------------------------------------------------------- | -------------------------------------- |
 | `check_ware_registry.py`       | each ware names a directory, a version file that parses, and a pattern set that exists    | `Ware registry check`                  |
-| `check_snapshot_versions.py`   | each version file reads `X.Y.Z+snapshot`                                                  | `Snapshot version check`               |
+| `check_version_files.py`       | each version file holds the version its branch calls for                                  | `Version file check`                   |
 | `check_file_classification.py` | each tracked file is a ware's or common, and none is both                                 | `File classification check`            |
 | `check_publishing_targets.py`  | the build's publishing targets and the registry's are the same set                       | `Unregistered publishing target check` |
 | `check_source_coverage.py`     | each ware's pattern set matches every checked-in input of its publishing target          | `Source coverage check`                |
@@ -22,14 +22,12 @@ The first five are in `ci.yml`: three read only the tree's declarations and are 
 and the two that run `bazel query` are content checks. The title check reads a pull request and
 nothing in the tree, so it has a workflow of its own, `pr-title.yml`, with no `push` trigger.
 
-`check_snapshot_versions.py` cannot hold on a release branch, which carries exact versions, and its
-job is required, so it may not be skipped by a job-level `if:`. The job runs
-[`branch_kinds.py`](branch_kinds.py) first, which writes a step output, `kind`: `release` for a
-release branch cut from main, `ebf` for an EBF release branch, `other` for anything else. The
-steps after it read that output. The check runs unless the kind is `release` or `ebf`, and
-otherwise a step writes "not applicable" to the summary. The check's condition is the negative
-one, so a kind that was never written runs the check.
-`test_branch_kinds.py` holds the two conditions to being complements.
+`check_version_files.py` picks its rule by the kind of branch the run answers for, which
+[`branch_kinds.py`](branch_kinds.py) computes from a pull request's base or else the branch
+pushed to: `release` for a release branch cut from main, `ebf` for an EBF release branch, `other`
+for anything else. On `other`, each version file reads `X.Y.Z+snapshot`. It has no rule for
+`release` or `ebf`, whose version files are exact, and a kind with no rule fails. So the job
+runs under one name on every branch, with no conditional step.
 
 [`conventional_titles.py`](conventional_titles.py) maps a title to a change kind, and
 [`minimum_bump.py`](minimum_bump.py) turns the kinds of the PRs that touched a ware into the least

@@ -33,8 +33,8 @@ py_library(
         "check_file_classification.py",
         "check_pr_title.py",
         "check_publishing_targets.py",
-        "check_snapshot_versions.py",
         "check_source_coverage.py",
+        "check_version_files.py",
         "check_ware_registry.py",
     ],
     deps = [
@@ -57,15 +57,8 @@ py_test(
     name = "test_branch_kinds",
     size = "small",
     srcs = ["test_branch_kinds.py"],
-    # The real workflow: the step conditions that read this module's output are the other half of
-    # the decision, and a fixture could not catch one being edited in the live file.
-    data = ["//:.github/workflows/ci.yml"],
     main = "test_branch_kinds.py",
-    deps = [
-        ":releases_lib",
-        "//meta/scripts/common:runfiles_root_lib",
-        requirement("pyyaml"),
-    ],
+    deps = [":releases_lib"],
 )
 
 py_test(

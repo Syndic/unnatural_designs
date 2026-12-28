@@ -236,7 +236,7 @@ between them — see [What makes a check binding](#what-makes-a-check-binding) b
 | Python version consistency check       | every Python language-level declaration agrees with `//:.python-version`    |
 | Secrets check                          | `secrets/` contains no committed files other than `secrets.md`              |
 | Ware registry check                    | every registered ware has a version file that parses and a pattern set      |
-| Snapshot version check                 | every ware reads `X.Y.Z+snapshot`; not applicable on a release branch       |
+| Version file check                     | every ware's version file holds the version its branch calls for            |
 | File classification check              | every tracked file is some ware's or common, and never both                 |
 | No-cgo policy check                    | rejects `import "C"` and transitive deps that compile C/C++/cgo/SWIG        |
 | Unregistered publishing target check   | every `oci_push` in the build is a registered ware's publishing target      |

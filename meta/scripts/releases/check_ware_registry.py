@@ -4,7 +4,7 @@
 For each entry in `ware_registry.py`: its name is a directory, its version file exists and reads
 `X.Y.Z+snapshot` or exact `X.Y.Z`, and its source file pattern set exists. Both version shapes pass
 because this holds on every branch kind; which shape a branch requires is
-`check_snapshot_versions.py`'s on main.
+`check_version_files.py`'s.
 
 Usage: python3 -m meta.scripts.releases.check_ware_registry
 """

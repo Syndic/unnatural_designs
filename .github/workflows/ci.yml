@@ -132,28 +132,17 @@ jobs:
           python-version-file: .python-version
       - run: python3 -m meta.scripts.releases.check_ware_registry
 
-  # A release branch carries exact versions, so this cannot hold there. It still has to report:
-  # the job is required, so it takes no job-level `if:`, and the decision is two step conditions
-  # over one computed kind. The check's condition is the negative one, so a kind that was never
-  # written runs the check. //meta/scripts/releases:test_branch_kinds holds both conditions.
-  snapshot-version-check:
-    name: Snapshot version check
+  # One name on every branch: the check picks its rule by the kind of branch the run answers for,
+  # so no step here is conditional.
+  version-file-check:
+    name: Version file check
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version-file: .python-version
-      - id: branch
-        run: python3 -m meta.scripts.releases.branch_kinds
-      - if: steps.branch.outputs.kind != 'release' && steps.branch.outputs.kind != 'ebf'
-        run: python3 -m meta.scripts.releases.check_snapshot_versions
-      - if: steps.branch.outputs.kind == 'release' || steps.branch.outputs.kind == 'ebf'
-        env:
-          KIND: ${{ steps.branch.outputs.kind }}
-        run: |
-          echo "Not applicable: a branch of kind \`${KIND}\` carries exact versions." \
-            | tee -a "${GITHUB_STEP_SUMMARY}"
+      - run: python3 -m meta.scripts.releases.check_version_files
 
   file-classification-check:
     name: File classification check
@@ -180,7 +169,7 @@ jobs:
       python-version-check,
       secrets-check,
       ware-registry-check,
-      snapshot-version-check,
+      version-file-check,
       file-classification-check,
     ]
     steps:

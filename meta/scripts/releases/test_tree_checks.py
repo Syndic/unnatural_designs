@@ -1,7 +1,8 @@
-"""Tests for the three checks that read only the tree: the ware registry, snapshot versions and
+"""Tests for the three checks that read only the tree: the ware registry, version files and
 file classification. Each fails on a fixture that breaks it; the real tree is CI's to run them on,
 except where a test below says it reads the real registry or sets."""
 
+import os
 import subprocess
 import tempfile
 import unittest
@@ -12,9 +13,10 @@ from meta.scripts.path_classification.common_file_pattern_set import COMMON
 from meta.scripts.path_classification.path_classification_pattern_sets import BASE, SETS
 from meta.scripts.releases import (
     check_file_classification,
-    check_snapshot_versions,
+    check_version_files,
     check_ware_registry,
 )
+from meta.scripts.releases.branch_kinds import EBF, OTHER, RELEASE
 from meta.scripts.releases.sources import matches
 from meta.scripts.releases.ware_registry import WARES, Ware
 
@@ -78,9 +80,20 @@ class TestWareRegistryCheck(_Tree):
         self.assertIn("more than once", finding)
 
 
-class TestSnapshotVersionCheck(_Tree):
-    def findings(self) -> list[str]:
-        return check_snapshot_versions.findings(self.root, (_IMAGE, _TOOL))
+class TestVersionFileCheck(_Tree):
+    def findings(self, kind: str = OTHER) -> list[str]:
+        return check_version_files.findings(self.root, (_IMAGE, _TOOL), kind)
+
+    def test_a_kind_with_no_rule_fails_whatever_the_versions_read(self):
+        for kind in (RELEASE, EBF):
+            for version in ("1.0.0+snapshot\n", "1.0.0\n"):
+                with self.subTest(kind=kind, version=version):
+                    self.write("images/base/VERSION", version)
+                    (finding,) = self.findings(kind)
+                    self.assertIn(f"kind `{kind}`", finding)
+
+    def test_every_kind_but_other_is_without_a_rule(self):
+        self.assertEqual(set(check_version_files.RULES), {OTHER})
 
     def test_snapshot_versions_pass(self):
         self.assertEqual(self.findings(), [])
@@ -150,10 +163,28 @@ class TestExitStatus(_Tree):
         self.assertEqual(self.status(check_ware_registry), 0)
         self.assertEqual(self.status(check_ware_registry, _IMAGE._replace(source_set="x")), 1)
 
-    def test_the_snapshot_check_passes_snapshots_and_fails_an_exact_version(self):
-        self.assertEqual(self.status(check_snapshot_versions), 0)
+    def version_status(self, base_ref: str, ref: str) -> int:
+        env = {"GITHUB_BASE_REF": base_ref, "GITHUB_REF": ref}
+        with patch.dict(os.environ, env, clear=True):
+            return self.status(check_version_files)
+
+    def test_the_version_check_holds_main_and_a_pull_request_into_it_to_snapshots(self):
+        runs = (("", "refs/heads/main"), ("main", "refs/pull/7/merge"), ("", ""))
+        for base_ref, ref in runs:
+            with self.subTest(base_ref=base_ref, ref=ref):
+                self.assertEqual(self.version_status(base_ref, ref), 0)
         self.write("images/base/VERSION", "1.0.0\n")
-        self.assertEqual(self.status(check_snapshot_versions), 1)
+        for base_ref, ref in runs:
+            with self.subTest(base_ref=base_ref, ref=ref, version="exact"):
+                self.assertEqual(self.version_status(base_ref, ref), 1)
+
+    def test_the_version_check_fails_on_a_release_branch_and_a_pull_request_into_an_ebf_one(self):
+        for base_ref, ref in (
+            ("", "refs/heads/release/20261205T1830Z"),
+            ("ebf/images/base/v1.2.4", "refs/pull/7/merge"),
+        ):
+            with self.subTest(base_ref=base_ref, ref=ref):
+                self.assertEqual(self.version_status(base_ref, ref), 1)
 
     def classification_status(self, *files: str) -> int:
         with (

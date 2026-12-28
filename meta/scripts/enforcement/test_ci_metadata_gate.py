@@ -35,7 +35,7 @@ _METADATA = {
     "python-version-check": "every language-level declaration against //:.python-version",
     "secrets-check": "the names of tracked files under secrets/",
     "ware-registry-check": "the ware registry against the version files and pattern sets it names",
-    "snapshot-version-check": "every registered ware's version file against the snapshot shape",
+    "version-file-check": "every registered ware's version file against its branch's rule",
     "file-classification-check": "the names of tracked files against the pattern sets",
 }
 

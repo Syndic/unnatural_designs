@@ -249,8 +249,8 @@ merge and is impossible to miss; this one blocks none and is invisible. The same
 allows a required job only `always()` or `!cancelled()` — the two that always run — and refuses
 `continue-on-error`, which buys a green report whatever the job did. A job that genuinely should
 not always run belongs in the manifest's not-required list, and work it should sometimes skip
-belongs behind a step-level condition. `Snapshot version check` is the worked case, since
-it cannot hold on a release branch; `meta/scripts/releases/README.md` has how it reports.
+belongs behind a step-level condition. A check whose rule differs by branch needs neither: it
+picks the rule itself, as `Version file check` does (`meta/scripts/releases/README.md`).
 
 ## Path-classification pattern sets live in one module
 
