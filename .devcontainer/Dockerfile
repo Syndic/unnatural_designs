@@ -51,7 +51,7 @@ RUN uv tool install --no-cache "ruff==${RUFF_VERSION}" \
 # Agent tooling rather than anything a hook or editor runs: cosmic-ray for Python mutation
 # testing, check-jsonschema to validate workflows and configs against SchemaStore schemas.
 # renovate: datasource=pypi depName=cosmic-ray
-ARG COSMIC_RAY_VERSION=8.9.0
+ARG COSMIC_RAY_VERSION=8.10.0
 RUN uv tool install --no-cache "cosmic-ray==${COSMIC_RAY_VERSION}"
 # renovate: datasource=pypi depName=check-jsonschema
 ARG CHECK_JSONSCHEMA_VERSION=0.40.0
