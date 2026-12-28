@@ -31,8 +31,8 @@ def target_branch(base_ref: str, ref: str) -> str:
     """A run's target branch, from `GITHUB_BASE_REF` and `GITHUB_REF`.
 
     `GITHUB_BASE_REF` is set only on a pull request, and is its base branch's name. A ref that is
-    not a branch (a tag, a pull request's merge ref with no base) yields the empty string, which
-    is no release branch: every caller then runs its check, the stricter answer.
+    not a branch (a tag, a pull request's merge ref with no base) yields the empty string, whose
+    kind is `other`.
     """
     if base_ref:
         return base_ref

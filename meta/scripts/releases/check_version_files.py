@@ -1,13 +1,22 @@
 #!/usr/bin/env python3
-"""Holds every registered ware's version file to the version its branch calls for.
+"""Holds every registered ware's version file to the version its target branch calls for.
 
-The rule is chosen by the kind of the run's target branch (`branch_kinds.py`), so the check runs,
-under one name, on every branch:
+A version file reads an exact version, `X.Y.Z`, or a snapshot version, `X.Y.Z+snapshot` (root
+`CONTEXT.md`, "Snapshot version"). Which one each ware reads depends on the kind of the run's
+target branch (`branch_kinds.py`):
 
-- On any branch that is no release branch, each version file reads a snapshot version,
-  `X.Y.Z+snapshot` (root `CONTEXT.md`, "Snapshot version").
-- A release branch and an EBF release branch carry exact versions. This module has no rule for
-  either kind, and a kind with no rule fails: a version nothing checked is not a pass.
+- On a release branch, the wares that read an exact version are the ones the branch releases.
+  There is at least one, each exact version is higher than any that ware has released, and every
+  other ware reads a snapshot version.
+- On an EBF release branch, the ware its name gives reads the exact version its name gives, the
+  next patch on that minor line. Every other ware's version file is as the release tag the branch
+  was cut from left it, so a ware released alongside that one still reads an exact version.
+- On every other branch, every ware reads a snapshot version.
+
+This module checks the last of these, and only that each version is a snapshot, not which release
+it names. It has no rule for a release branch or an EBF release branch, and a target branch of a
+kind with no rule fails the check: a version nothing checked is not a pass. The rule is chosen
+inside the check, so it runs under one name on every branch.
 
 Usage: python3 -m meta.scripts.releases.check_version_files
   Reads GITHUB_BASE_REF and GITHUB_REF for the branch. With neither set, as in a local run, the
@@ -40,7 +49,7 @@ def snapshot_findings(root: Path, wares: Iterable[Ware]) -> list[str]:
             found.append(f"{ware.version_file}:1: ware `{ware.name}`'s version file {version}")
         elif not version.snapshot:
             found.append(
-                f"{ware.version_file}:1: ware `{ware.name}` reads exact `{version}`; off a release "
+                f"{ware.version_file}:1: ware `{ware.name}` reads exact `{version}`; on this "
                 f"branch it has to read `{version}+snapshot`"
             )
     return found
