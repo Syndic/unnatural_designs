@@ -280,8 +280,9 @@ the set itself; membership asks whether a path *can* reach the built image rathe
 given commit did, so it errs wide by design, and the `CHANGED` set in
 [`path_classification_pattern_sets.py`](meta/scripts/path_classification/path_classification_pattern_sets.py)
 is the list - composed by union over `BASE`, itself over `BAZEL`, with the members that cost
-something argued beside them. `BASE` is also the base image's source file pattern set in the ware
-registry; see [Releases](#releases). The path diff is its own job and a required check in its own right,
+something argued beside them. `BASE` holds the base image's whole source file pattern set, and the
+module defining the gate besides; see [Releases](#releases). The path diff is its own job and a
+required check in its own right,
 and the two jobs that hang off it fail when *it* fails: an unevaluated gate skips its consumers
 exactly the way a gate that ran and said no does, and GitHub counts a skipped required check as
 passed. Both guards are wanted - one blocks the merge, the other keeps a green check from claiming
