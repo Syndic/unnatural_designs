@@ -45,7 +45,7 @@ from typing import NamedTuple
 
 import yaml
 from meta.scripts.common.runfiles_root import RUNFILES_ROOT
-from meta.scripts.common.workflows import job_condition, job_needs
+from meta.scripts.common.workflows import NOT_SUCCESS, job_condition, job_needs
 from meta.scripts.enforcement.ci_enforcement_manifest import (
     FAN_IN_EXEMPTIONS,
     NOT_REQUIRED,
@@ -63,12 +63,6 @@ _WORKFLOW_DIR = RUNFILES_ROOT / ".github" / "workflows"
 _README = RUNFILES_ROOT / "README.md"
 
 _PULL_REQUEST = "pull_request"
-
-# Every result a `needs:` job can report other than success. `skipped` is the one that matters: it
-# is what a failed dependency and a false `if:` both leave behind, and what GitHub counts as a pass.
-# `abandoned` is missing from GitHub's docs: it is a job GitHub gave up on, for one because no
-# runner came free.
-_NOT_SUCCESS = ("failure", "cancelled", "skipped", "abandoned")
 
 # The two conditions that run whatever happened upstream. A required job may carry one of these
 # and nothing else: GitHub reports a job skipped by a false `if:` as `skipped`, and branch
@@ -698,7 +692,7 @@ class FanInStrictnessTest(unittest.TestCase):
     def test_a_fan_in_refuses_every_result_it_has_no_exemption_for(self):
         for job in blocking_fan_ins():
             for upstream in job.needs:
-                for result in _NOT_SUCCESS:
+                for result in NOT_SUCCESS:
                     results = dict.fromkeys(job.needs, "success")
                     results[upstream] = result
                     exemption = exemption_for(job, upstream, result)
@@ -734,7 +728,7 @@ class FanInStrictnessTest(unittest.TestCase):
             for upstream in job.needs:
                 if upstream == exemption.upstream:
                     continue
-                for result in _NOT_SUCCESS:
+                for result in NOT_SUCCESS:
                     if exemption_for(job, upstream, result) is not None:
                         continue
                     results = dict.fromkeys(job.needs, "success")

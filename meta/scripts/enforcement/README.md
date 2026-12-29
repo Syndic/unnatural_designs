@@ -28,12 +28,11 @@ recorded exemption covers, and an exemption that lets a fan-in wave through anot
 failure alongside the exempted result. A matrix job is requirable only through a fan-in, since its
 own check name carries the row that produced it — the gap
 [#311](https://github.com/Syndic/unnatural_designs/issues/311) closed. It cannot read the rules
-itself; the guard below is what does.
+itself; `check_repository_constraints.py` is what does.
 
-`runner_never_assigned.py` is what ci.yml's `build-and-test-all` pipes the jobs API's answer into
-when `darwin_arm64` reports `abandoned`: it exits 0 only if that answer shows GitHub never assigned
-the job a runner. It exists for one temporary exemption, which
-[#455](https://github.com/Syndic/unnatural_designs/issues/455) tracks removing.
+`runner_never_assigned.py` is run by ci.yml's `build-and-test-all`, for one temporary exemption that
+[#455](https://github.com/Syndic/unnatural_designs/issues/455) tracks removing; what it accepts is
+its docstring.
 
 `check_repository_constraints.py` is the one guard in `meta/scripts` with a script half that reads
 outside the tree, and so the only one that cannot ride `bazel test //...` — its verdict moves with
