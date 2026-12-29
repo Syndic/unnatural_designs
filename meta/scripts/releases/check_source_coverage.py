@@ -6,9 +6,9 @@ outside the set can change the ware without counting. This asks Bazel for the ch
 publishing target depends on, source files and the BUILD and `.bzl` files that define the targets
 between, and fails any the set does not match.
 
-Only this repository's files are asked about. An input from another repository (`@...`) is not a
-tracked file, and what selects it is tracked: MODULE.bazel, which a set covers or not like any
-other path.
+Only this repository's files are asked about, and the query says so itself. An input from another
+repository (`@...`) is not a tracked file, and what selects it is tracked: MODULE.bazel, which a
+set covers or not like any other path.
 
 Usage: python3 -m meta.scripts.releases.check_source_coverage [-- <bazel flags>]
 """
@@ -28,20 +28,24 @@ _MAIN_REPOSITORY = "//"
 
 def query_for(ware: Ware) -> str:
     deps = f"deps({ware.publishing_target})"
-    return f'kind("source file", {deps}) union buildfiles({deps})'
+    # `filter` matches each label as printed: this repository's begin `//`, and every other
+    # repository's `@`.
+    return f'filter("^{_MAIN_REPOSITORY}", kind("source file", {deps}) union buildfiles({deps}))'
 
 
-def tracked_path(label: str) -> str | None:
-    """The repository-relative path a file label names, or None for another repository's file."""
+def tracked_path(label: str) -> str:
+    """The repository-relative path a file label of this repository names."""
     if not label.startswith(_MAIN_REPOSITORY):
-        return None
+        raise SystemExit(
+            f"`{label}` is not a label of this repository, and the query asks for no others"
+        )
     package, _, name = label.removeprefix(_MAIN_REPOSITORY).partition(":")
     return f"{package}/{name}" if package else name
 
 
 def tracked_paths(labels: Iterable[str]) -> list[str]:
-    """The distinct paths of this repository's files among `labels`, sorted."""
-    return sorted({path for label in labels if (path := tracked_path(label)) is not None})
+    """The distinct paths `labels` name, sorted."""
+    return sorted({tracked_path(label) for label in labels})
 
 
 def findings(ware: Ware, paths: Iterable[str], patterns: tuple[str, ...]) -> list[str]:

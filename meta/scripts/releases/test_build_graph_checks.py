@@ -78,32 +78,30 @@ class TestSourceCoverageCheck(unittest.TestCase):
         (finding,) = self.findings("//:.bazelrc")
         self.assertTrue(finding.startswith(".bazelrc:1: "))
 
-    def test_another_repositorys_files_are_not_asked_about(self):
-        self.assertEqual(
-            self.findings(
-                "@rules_oci//oci:defs.bzl",
-                "@@rules_pkg+//pkg:tar.bzl",
-                "@devcontainers_base_debian_linux_amd64//:blobs/sha256/abc",
-            ),
-            [],
-        )
+    def test_another_repositorys_label_is_refused(self):
+        for label in (
+            "@rules_oci//oci:defs.bzl",
+            "@@rules_pkg+//pkg:tar.bzl",
+            "@devcontainers_base_debian_linux_amd64//:blobs/sha256/abc",
+        ):
+            with self.subTest(label=label), self.assertRaises(SystemExit) as raised:
+                self.findings(label)
+            self.assertIn(label, str(raised.exception))
 
     def test_an_input_reported_twice_is_one_finding(self):
         self.assertEqual(len(self.findings("//libs/shared:a.sh", "//libs/shared:a.sh")), 1)
 
-    def test_the_query_covers_sources_and_the_files_that_define_targets(self):
+    def test_the_query_asks_for_this_repositorys_sources_and_the_files_that_define_targets(self):
         self.assertEqual(
             check_source_coverage.query_for(_IMAGE),
-            'kind("source file", deps(//images/base:push)) '
-            "union buildfiles(deps(//images/base:push))",
+            'filter("^//", kind("source file", deps(//images/base:push)) '
+            "union buildfiles(deps(//images/base:push)))",
         )
 
     def test_label_to_path(self):
         for label, path in (
             ("//a/b:c/d.sh", "a/b/c/d.sh"),
             ("//:README.md", "README.md"),
-            ("@x//a:b", None),
-            ("@@x+//a:b", None),
         ):
             with self.subTest(label=label):
                 self.assertEqual(check_source_coverage.tracked_path(label), path)
@@ -151,7 +149,7 @@ class TestExitStatus(unittest.TestCase):
         )
 
     def test_the_source_coverage_check(self):
-        self.assertEqual(self.status(check_source_coverage, ["//images/base:a.sh", "@x//:y"]), 0)
+        self.assertEqual(self.status(check_source_coverage, ["//images/base:a.sh"]), 0)
         self.assertEqual(self.status(check_source_coverage, ["//libs/shared:a.sh"]), 1)
 
 
