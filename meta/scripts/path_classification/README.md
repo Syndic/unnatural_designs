@@ -29,6 +29,8 @@ A ware's *source file pattern set* is `COMMON` and its own `SOURCES`, joined for
 directory, an entry in that join, and an entry in the
 [ware registry](../releases/ware_registry.py). An `import` statement has to be able to name the
 module, so each segment of the ware's directory path is a Python identifier.
+[ADR-0008](../../../docs/adr/0008-a-wares-own-source-patterns-live-in-its-directory.md) has why
+the sets are split this way.
 
 The sets CI gates on are built from these where they mean the same files: `BAZEL` holds `COMMON`'s
 manifests, and `BASE`, the base image's publish gate, holds that ware's whole source file pattern

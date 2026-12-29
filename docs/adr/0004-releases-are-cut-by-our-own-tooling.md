@@ -17,6 +17,11 @@ The model those jobs implement:
   `X.Y.Z+snapshot`, naming the highest release main has taken, or `0.0.0` before the first. After
   publishing, the Release app opens a PR that sets each released ware's next snapshot and records
   its changelog, and enables auto-merge on it.
+- **A branch's version files declare what it releases.** On a release branch, the wares whose
+  version files read an exact version are the ones it releases, and every other ware reads a
+  snapshot. No manifest or job input lists them a second time, so what a branch says it releases
+  and what it builds cannot disagree. An EBF release branch's name gives its one ware and version,
+  and that ware's version file agrees with it.
 - **The release branch lives until that PR merges**, so its existence is the one signal that a
   ware's release is in progress, and Publish refuses a ware on any existing release branch cut
   from main. An EBF release branch does not block it.
@@ -73,8 +78,16 @@ tool hosts it.
   it already names the same commit or digest, and fails where it names another.
 - A release branch is checked the way main is. Every workflow carrying a required check also runs
   on `push` to `release/**` and `ebf/**`, and the release-branch ruleset requires what main's
-  does. A check that cannot hold on a release tree is replaced by an equivalent where one exists:
-  main requires every version to be a snapshot, a release branch that its released versions are
-  exact and the rest snapshots. ADR-0007 records the one check dropped outright. Checks that read
+  does. A check whose rule cannot hold on a release tree keeps its name and picks its rule by the
+  run's target branch, which is a pull request's base branch or else the branch pushed to:
+  `Version file check` holds a release branch to at least one exact version, each higher than any
+  that ware has released, with the rest snapshots, and holds any other branch to snapshots
+  throughout. A check per kind of branch would have to skip on the other kinds, and a skipped
+  required check reads as a pass. ADR-0007 records the one check dropped outright. Checks that read
   only a PR's metadata never report on a release branch's own pushes, so Publish waits on the
   others.
+- Off a release branch, a pull request's snapshots must each name the ware's highest release, and a
+  push is held only to the snapshot shape. Between a release's tag and the merge of the PR that
+  records it, main's version files name the release before. Holding pushes to the value would turn
+  main red for that window. Holding pull requests to it fails any other pull request checked in
+  that window, until it carries the same update.
