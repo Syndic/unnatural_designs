@@ -15,3 +15,6 @@ path builds it from `RUNFILES_ROOT`. Its library is visible beyond `//meta/scrip
 
 `shell.py` reads commands out of a `run:` script, so the classifier's `--emit` reader and
 `../test_callers.py` agree on what a command is; `test_shell.py` covers it.
+
+`step_shell.py` installs stub commands and builds the environment for a test that runs a step's
+script; `test_step_shell.py` covers it.

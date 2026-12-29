@@ -16,7 +16,8 @@ inputs:
   changed-paths:
     description: >-
       What changed, as newline-separated paths relative to the repo root. Nothing is read from git,
-      so a change the caller has not committed counts as long as it is listed.
+      so a change the caller has not committed counts as long as it is listed. An empty list is
+      refused.
     required: true
   upgrade-python-transitives:
     description: >-
@@ -35,6 +36,23 @@ outputs:
 runs:
   using: composite
   steps:
+    # GitHub does not enforce `required`, and an input wired to a misspelled output arrives empty.
+    # That would read as nothing stale, and the caller would commit stale files.
+    - name: Check the inputs
+      shell: bash
+      env:
+        CHANGED_PATHS: ${{ inputs.changed-paths }}
+        UPGRADE: ${{ inputs.upgrade-python-transitives }}
+      run: |
+        if [[ "${CHANGED_PATHS}" != *[![:space:]]* ]]; then
+          echo "::error::changed-paths is empty"
+          exit 1
+        fi
+        if [[ "${UPGRADE}" != true && "${UPGRADE}" != false ]]; then
+          echo "::error::upgrade-python-transitives is '${UPGRADE}', not true or false"
+          exit 1
+        fi
+
     # The meta/scripts modules need the repo's pinned language level; the runner's stock python3
     # lags it and fails on their syntax.
     - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -59,9 +77,8 @@ runs:
           <<< "${CHANGED_PATHS}"
 
     # ── Python: uv.lock ──────────────────────────────────────────────────────────────
-    # The direct dependencies are pinned exactly in pyproject.toml, so the transitive set is all an
-    # upgrade can move. A plain `uv lock` still records a changed project version. A manifest uv
-    # cannot resolve fails here.
+    # A plain `uv lock` still records a changed project version. A manifest uv cannot resolve fails
+    # here.
     - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       if: steps.changed.outputs.python == 'true'
 
@@ -71,14 +88,11 @@ runs:
       env:
         UPGRADE: ${{ inputs.upgrade-python-transitives }}
       run: |
-        case "${UPGRADE}" in
-          true) uv lock --upgrade ;;
-          false) uv lock ;;
-          *)
-            echo "::error::upgrade-python-transitives is '${UPGRADE}', not true or false"
-            exit 1
-            ;;
-        esac
+        if [[ "${UPGRADE}" == true ]]; then
+          uv lock --upgrade
+        else
+          uv lock
+        fi
 
     # ── Go: tidy each module, then sync the workspace ────────────────────────────────
     - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -156,7 +170,9 @@ runs:
       shell: bash
       run: |
         go_files=$(python3 -m meta.scripts.derived_files.go_derived_files --what files)
-        mapfile -t derived <<< "${go_files}"
+        # A loop rather than `mapfile`, which the bash 3.2 that macOS plays this step with lacks.
+        derived=()
+        while IFS= read -r path; do derived+=("${path}"); done <<< "${go_files}"
         derived+=(
           uv.lock
           MODULE.bazel.lock

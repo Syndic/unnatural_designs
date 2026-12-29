@@ -37,6 +37,7 @@ py_test(
     main = "test_renovate_derived_files_workflow.py",
     deps = [
         "//meta/scripts/common:runfiles_root_lib",
+        "//meta/scripts/common:step_shell_lib",
         "//meta/scripts/common:workflows_lib",
         requirement("pyyaml"),
     ],
@@ -52,6 +53,7 @@ py_test(
         # Run by the action's steps, not imported.
         ":go_derived_files_lib",
         "//meta/scripts/common:runfiles_root_lib",
+        "//meta/scripts/common:step_shell_lib",
         "//meta/scripts/common:workflows_lib",
         "//meta/scripts/path_classification:classify_changed_paths_lib",
         requirement("pyyaml"),
@@ -132,6 +134,7 @@ py_test(
     main = "test_devcontainer_base_choice.py",
     deps = [
         "//meta/scripts/common:runfiles_root_lib",
+        "//meta/scripts/common:step_shell_lib",
         "//meta/scripts/common:workflows_lib",
         requirement("pyyaml"),
     ],

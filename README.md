@@ -500,8 +500,8 @@ difference matters when adding one:
 - **Marker-driven** — a Dockerfile `ARG`, a shell assignment in `post-create.sh`, a
   `with:`/`env:` value in a workflow or composite action. Each expects a
   `# renovate: datasource=<ds> depName=<name>` comment on the line **immediately above** the value,
-  and the value must be quoted in the YAML case (`key: "1.2.3"`). The key name is not constrained, so both `version:` and `TY_VERSION:` are
-  tracked.
+  and the value must be quoted in the YAML case (`key: "1.2.3"`). The key name is not constrained,
+  so both `version:` and `TY_VERSION:` are tracked.
   A Dockerfile digest pin is the one variant: its marker adds `digestVersion=<version>` and the
   `ARG` holds a sha512 (see "Release binaries" under [Dev Environment](#dev-environment)).
 - **Structural** — the two `MODULE.bazel` patterns, which carry `datasourceTemplate`/`depNameTemplate`
@@ -673,8 +673,8 @@ changes. A Python change does not run it: Bazel reads `uv.lock` directly and rec
 it in its own lock. The base-image pin is re-derived after the Bazel step, when `MODULE.bazel`,
 `.bazelversion` or the base image's own source changed; Renovate moves only the first two. Every
 refresh lands in a single commit, and a step that fails — a bump uv cannot resolve, a `go mod tidy`
-that cannot settle — fails the job with nothing committed. "Renovate auto-commit helper" in [`.claude/CLAUDE.md`](.claude/CLAUDE.md) has the
-reasoning.
+that cannot settle — fails the job with nothing committed. "Renovate auto-commit helper" in
+[`.claude/CLAUDE.md`](.claude/CLAUDE.md) has the reasoning.
 
 A devcontainer feature bump gets built twice by design: the helper's commit adds
 `devcontainer-lock.json`, which matches the `^\.devcontainer/` filter in

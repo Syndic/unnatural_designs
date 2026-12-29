@@ -13,7 +13,6 @@ changing what it means is not.
 """
 
 import ast
-import os
 import re
 import subprocess
 import sys
@@ -23,6 +22,7 @@ from pathlib import Path
 
 import yaml
 from meta.scripts.common.runfiles_root import RUNFILES_ROOT
+from meta.scripts.common.step_shell import install_stub, step_env
 from meta.scripts.common.workflows import job_condition
 
 _ACTION = yaml.safe_load(
@@ -56,7 +56,9 @@ echo "$line" >> "$STUB_LOG"
 # The pin sync reads a built image, so it is recorded; the other modules run for real.
 _PYTHON_STUB = """#!/bin/bash
 case "$*" in
-  *sync_base_image_pin*) echo "python3 $*" >> "$STUB_LOG" ;;
+  *sync_base_image_pin*)
+    echo "python3 $*" >> "$STUB_LOG"
+    [ "python3 $*" != "$STUB_FAILS" ] ;;
   *) exec "$STUB_PYTHON" "$@" ;;
 esac
 """
@@ -127,8 +129,7 @@ class Played:
             (root / "meta").symlink_to(RUNFILES_ROOT / "meta")
             stubs = dict.fromkeys(("uv", "go", "bazel", "npm", "devcontainer"), _TOOL_STUB)
             for name, body in {**stubs, "python3": _PYTHON_STUB, "git": _GIT_STUB}.items():
-                (bin_dir / name).write_text(body, encoding="utf-8")
-                (bin_dir / name).chmod(0o755)
+                install_stub(bin_dir, name, body)
             log, output = root.parent / "log", root.parent / "output"
             log.touch()
             self.passed, self.stderr = True, ""
@@ -147,20 +148,16 @@ class Played:
                     capture_output=True,
                     text=True,
                     cwd=root,
-                    env={
-                        **os.environ,
-                        # The bootstrap starts this test with it set, and under it `python3 -m`
-                        # leaves the working directory off sys.path, so `meta` would not import.
-                        "PYTHONSAFEPATH": "",
-                        "PATH": f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '/usr/bin:/bin')}",
-                        "GITHUB_OUTPUT": str(output),
-                        "STUB_ROOT": str(root),
-                        "STUB_LOG": str(log),
-                        "STUB_PYTHON": sys.executable,
-                        "STUB_MOVED": "\n".join(moved),
-                        "STUB_FAILS": fails,
+                    env=step_env(
+                        bin_dir,
+                        output,
+                        STUB_ROOT=str(root),
+                        STUB_LOG=str(log),
+                        STUB_PYTHON=sys.executable,
+                        STUB_MOVED="\n".join(moved),
+                        STUB_FAILS=fails,
                         **{k: expand(str(v), context) for k, v in step.get("env", {}).items()},
-                    },
+                    ),
                 )
                 if done.returncode:
                     self.passed, self.stderr = False, done.stderr
@@ -169,7 +166,8 @@ class Played:
                 for hit in [*_HEREDOC_RE.finditer(written), *_ASSIGNMENT_RE.finditer(written)]:
                     context[f"steps.{step.get('id')}.outputs.{hit['name']}"] = hit["value"]
             # Every run sets up Python for the scripts; what follows is what the change caused.
-            self.setup, *self.commands = log.read_text(encoding="utf-8").splitlines()
+            ran = log.read_text(encoding="utf-8").splitlines()
+            self.setup, self.commands = ran[:1], ran[1:]
         self.changed_files = expand(_ACTION["outputs"]["changed-files"]["value"], context)
 
 
@@ -197,7 +195,7 @@ class TestWhatAChangeRegenerates(unittest.TestCase):
         self.assertEqual(played.commands, list(commands))
 
     def test_the_scripts_get_the_repos_python(self):
-        self.assertEqual(Played("README.md").setup, "uses actions/setup-python")
+        self.assertEqual(Played("README.md").setup, ["uses actions/setup-python"])
 
     def test_an_unrelated_change_regenerates_nothing(self):
         self.assert_runs(Played("README.md"))
@@ -210,11 +208,6 @@ class TestWhatAChangeRegenerates(unittest.TestCase):
     def test_the_transitive_upgrade_is_opt_in(self):
         played = Played("pyproject.toml", upgrade_python_transitives="true")
         self.assert_runs(played, _UV_SETUP, "uv lock --upgrade")
-
-    def test_an_opt_in_that_is_neither_true_nor_false_is_refused(self):
-        played = Played("pyproject.toml", upgrade_python_transitives="yes")
-        self.assertFalse(played.passed)
-        self.assertEqual(played.commands, [_UV_SETUP])
 
     def test_a_go_manifest_settles_go_then_refreshes_the_bazel_lock(self):
         # Go cannot move the image, and its publish gate does not fire for it.
@@ -242,22 +235,44 @@ class TestWhatAChangeRegenerates(unittest.TestCase):
         self.assert_runs(played, _UV_SETUP, "uv lock", *_GO, _BAZEL_SETUP, _LOCK_REFRESH, *_PIN)
 
 
+class TestAMiswiredCallerIsRefused(unittest.TestCase):
+    """An input GitHub let through empty or wrong fails before anything runs, whatever changed."""
+
+    def assert_refused(self, played: Played):
+        self.assertFalse(played.passed)
+        self.assertEqual(played.setup + played.commands, [])
+
+    def test_an_empty_path_list(self):
+        for paths in ((), ("",), ("", " ", "")):
+            with self.subTest(paths=paths):
+                self.assert_refused(Played(*paths))
+
+    def test_an_opt_in_that_is_neither_true_nor_false(self):
+        for value in ("yes", ""):
+            with self.subTest(value=value):
+                self.assert_refused(Played("README.md", upgrade_python_transitives=value))
+
+
 class TestAFailingStepFailsTheAction(unittest.TestCase):
     """The caller commits what it is handed, so a failure has to stop the action, not be skipped."""
 
     def test_nothing_runs_after_a_failure(self):
-        for change, command in (
-            ("pyproject.toml", "uv lock"),
-            ("a/go.mod", "a$ go mod tidy"),
-            ("a/go.mod", "go work sync"),
-            ("MODULE.bazel", _LOCK_REFRESH),
-            ("MODULE.bazel", _PIN[0]),
+        for change, upgrade in (
+            ("pyproject.toml", "false"),
+            ("pyproject.toml", "true"),
+            ("a/go.mod", "false"),
+            ("MODULE.bazel", "false"),
+            (".devcontainer/devcontainer.json", "false"),
         ):
-            with self.subTest(command=command):
-                played = Played(change, fails=command)
-                self.assertFalse(played.passed)
-                self.assertEqual(played.commands[-1], command)
-                self.assertEqual(played.changed_files, "")
+            ran = Played(change, upgrade_python_transitives=upgrade).commands
+            for position, command in enumerate(ran):
+                if command.startswith("uses "):
+                    continue
+                with self.subTest(command=command):
+                    played = Played(change, upgrade_python_transitives=upgrade, fails=command)
+                    self.assertFalse(played.passed)
+                    self.assertEqual(played.commands, ran[: position + 1])
+                    self.assertEqual(played.changed_files, "")
 
     def test_no_step_is_allowed_to_fail(self):
         for step in _ACTION["runs"]["steps"]:

@@ -656,11 +656,8 @@ What is local to this repo:
   image" in that README; `.devcontainer/test_devcontainer_config.py` asserts the couplings, because
   every wrong shape fails at container-build time or not at all.
 - **That pin is a derived file, not a dependency.** The digest is reproducible from source, so the
-  PR that changes the image carries the new pin. Three callers, one per source of change: the
-  `base-image-pin` pre-commit hook for our edits, the `regenerate-derived-files` action for
-  automation's, and
-  `//.devcontainer:test_base_image_pin` as the check under both — hooks are bypassable and the
-  action runs only where a workflow calls it. Renovate is configured to ignore the dep. The cost
+  PR that changes the image carries the new pin. `meta/scripts/derived_files/sync_base_image_pin.py`
+  rewrites it; its docstring lists the callers. Renovate is configured to ignore the dep. The cost
   is that a pin can name an image the registry doesn't have yet: on a base-editing branch, and on
   any branch that inherits the pin between a base-changing merge and `publish` pushing it, or
   after a publish that failed. CI answers it with a blocking base build and an advisory red (see

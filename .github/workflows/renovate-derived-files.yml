@@ -82,9 +82,6 @@ jobs:
             echo "EOF"
           } >> "${GITHUB_OUTPUT}"
 
-      # The transitive upgrade overlaps Renovate's lock maintenance (renovate.json) on purpose: a
-      # direct bump arrives with the transitive releases current when it is made, and maintenance
-      # covers the stretches with no direct bump.
       - name: Regenerate the derived files
         id: regenerate
         uses: ./.github/actions/regenerate-derived-files

@@ -16,10 +16,8 @@ a stub `docker` playing the registry. The `if:` conditions have no runnable equi
 compared.
 """
 
-import os
 import re
 import shutil
-import stat
 import subprocess
 import sys
 import tempfile
@@ -28,6 +26,7 @@ from pathlib import Path
 
 import yaml
 from meta.scripts.common.runfiles_root import RUNFILES_ROOT
+from meta.scripts.common.step_shell import install_stub, step_env
 from meta.scripts.common.workflows import job_condition
 
 _WORKFLOW = RUNFILES_ROOT / ".github/workflows/devcontainer.yml"
@@ -66,12 +65,6 @@ case "$STUB_DOCKER:$ref" in
 esac
 echo "$answer"
 """
-
-
-def install(bin_dir: Path, name: str, body: str) -> None:
-    path = bin_dir / name
-    path.write_text(body, encoding="utf-8")
-    path.chmod(path.stat().st_mode | stat.S_IXUSR)
 
 
 def step(job: str, predicate) -> dict:
@@ -115,7 +108,7 @@ class Run:
             )
             bin_dir = root / "bin"
             bin_dir.mkdir()
-            install(bin_dir, "docker", _DOCKER_STUB)
+            install_stub(bin_dir, "docker", _DOCKER_STUB)
             (bin_dir / "python3").symlink_to(sys.executable)
             output, log = root / "output", root / "docker.log"
             output.touch()
@@ -125,21 +118,17 @@ class Run:
                 capture_output=True,
                 text=True,
                 cwd=root,
-                env={
-                    **os.environ,
-                    # The bootstrap starts this test with it set, and under it `python3 -m` leaves
-                    # the working directory off sys.path, so `meta` would not import.
-                    "PYTHONSAFEPATH": "",
+                env=step_env(
+                    bin_dir,
+                    output,
                     **env,
-                    "PATH": f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '/usr/bin:/bin')}",
-                    "RUNNER_TEMP": tmp,
-                    "GITHUB_OUTPUT": str(output),
-                    "GITHUB_SHA": _SHA,
-                    "STUB_PIN": pin or "",
-                    "STUB_OTHER": _OTHER,
-                    "STUB_DOCKER": docker,
-                    "STUB_DOCKER_LOG": str(log),
-                },
+                    RUNNER_TEMP=tmp,
+                    GITHUB_SHA=_SHA,
+                    STUB_PIN=pin or "",
+                    STUB_OTHER=_OTHER,
+                    STUB_DOCKER=docker,
+                    STUB_DOCKER_LOG=str(log),
+                ),
             )
             self.returncode = done.returncode
             self.stdout = done.stdout

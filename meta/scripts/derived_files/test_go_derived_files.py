@@ -1,8 +1,7 @@
 """Tests for go_derived_files.py.
 
-The pure functions (module_dirs, derived_files) carry all the logic; tests focus there. The
-go.work parse (registered_modules) and the `go mod tidy` / `go work sync` side effects are
-exercised end-to-end by renovate-derived-files.yml on real PRs.
+The pure functions (module_dirs, derived_files) carry all the logic; tests focus there.
+`:test_regenerate_derived_files_action` runs the script itself against a go.work, under a stub `go`.
 """
 
 import unittest

@@ -5,7 +5,6 @@ The workflow runs only on Renovate's PRs, so breaking any of that shows up on no
 action does with it is `:test_regenerate_derived_files_action`'s.
 """
 
-import os
 import subprocess
 import tempfile
 import unittest
@@ -13,6 +12,7 @@ from pathlib import Path
 
 import yaml
 from meta.scripts.common.runfiles_root import RUNFILES_ROOT
+from meta.scripts.common.step_shell import install_stub, step_env
 from meta.scripts.common.workflows import job_condition
 
 _WORKFLOW = RUNFILES_ROOT / ".github/workflows/renovate-derived-files.yml"
@@ -58,17 +58,12 @@ class TestRenovateDerivedFiles(unittest.TestCase):
         diff = self.step("id", "diff")
         self.assertEqual(diff["env"], {"BASE_REF": "${{ github.base_ref }}"})
         with tempfile.TemporaryDirectory() as tmp:
-            git, output = Path(tmp) / "git", Path(tmp) / "output"
-            git.write_text(_GIT_STUB, encoding="utf-8")
-            git.chmod(0o755)
+            output = Path(tmp) / "output"
+            install_stub(Path(tmp), "git", _GIT_STUB)
             subprocess.run(
                 ["bash", "-e", "-c", diff["run"]],
                 check=True,
-                env={
-                    "PATH": f"{tmp}{os.pathsep}{os.environ.get('PATH', '/usr/bin:/bin')}",
-                    "BASE_REF": "main",
-                    "GITHUB_OUTPUT": str(output),
-                },
+                env=step_env(Path(tmp), output, BASE_REF="main"),
             )
             self.assertEqual(
                 output.read_text(encoding="utf-8"),
