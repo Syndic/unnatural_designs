@@ -315,8 +315,13 @@ jobs:
   # Build and test runs once per supported target platform, on a runner whose host matches
   # the target. (Running tests natively per platform is the only way (without an emulation
   # layer we do not have) to actually exercise platform-specific code paths and catch regressions
-  # early.) A failure on any matrix entry blocks the merge because build-and-test-all is a
-  # required status check.
+  # early.) A failure on any platform blocks the merge because build-and-test-all is a required
+  # status check.
+  #
+  # darwin_arm64 is a job of its own because `needs.<job>.result` is one value for a whole matrix,
+  # and build-and-test-all makes an exception for darwin that must not reach the Linux rows. It is
+  # still a matrix, so that its status comes from the fan-in, as theirs does.
+  # FIXME (Issue #455): fold it back into the matrix below when that exception goes.
   #
   # If a future supported target lacks a matching GitHub-hosted runner, that entry would
   # build-only (drop `test`); none of our current targets are in that situation.
@@ -332,9 +337,7 @@ jobs:
             runner: ubuntu-latest
           - platform: linux_arm64
             runner: ubuntu-24.04-arm
-          - platform: darwin_arm64
-            runner: macos-latest
-    steps:
+    steps: &build-and-test-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-bazel-remote
         with:
@@ -348,19 +351,62 @@ jobs:
       # darwin executes on the runner itself since BB has no macOS executors.
       - run: bazel test --config=ci --config=${{ matrix.platform }} //...
 
+  build-and-test-darwin:
+    name: Build and test (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
+    needs: *metadata-gate
+    strategy:
+      matrix:
+        include:
+          - platform: darwin_arm64
+            runner: macos-latest
+    steps: *build-and-test-steps
+
+  # Fan-in for the ruleset; the pattern's reasoning is at devcontainer.yml's `base-image-all`.
+  # Strict except for a darwin job GitHub never assigned a runner. What that gives up is recorded
+  # with the exemption, in meta/scripts/enforcement/ci_enforcement_manifest.py.
+  # FIXME (Issue #455): temporary, while GitHub is short of macOS arm64 runners.
   build-and-test-all:
     name: Build and test (all targets)
     runs-on: ubuntu-latest
-    needs: [build-and-test-per-target]
+    needs: [build-and-test-per-target, build-and-test-darwin]
     if: always()
+    permissions:
+      contents: read
+      # To look up whether the darwin job was assigned a runner.
+      actions: read
     steps:
-      - name: Verify all build-and-test-per-target jobs passed
+      # Only the lookup below needs the tree. If these are skipped when it runs, it fails.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: needs.build-and-test-darwin.result == 'abandoned'
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: needs.build-and-test-darwin.result == 'abandoned'
+        with:
+          python-version-file: .python-version
+      - name: Verify every platform passed
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if [ "${{ needs.build-and-test-per-target.result }}" != "success" ]; then
-            echo "build-and-test-all result: ${{ needs.build-and-test-per-target.result }}"
-            exit 1
-          fi
-          echo "All build-and-test-per-target jobs passed"
+          set -euo pipefail
+          linux="${{ needs.build-and-test-per-target.result }}"
+          darwin="${{ needs.build-and-test-darwin.result }}"
+          echo "build-and-test-per-target result: $linux"
+          echo "build-and-test-darwin result: $darwin"
+          [ "$linux" = success ] || exit 1
+          case "$darwin" in
+            success) ;;
+            # Undocumented by GitHub. The jobs API calls the same job `cancelled`, but here that
+            # means superseded by a newer push.
+            abandoned)
+              run="repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+              gh api "${run}/attempts/${GITHUB_RUN_ATTEMPT}/jobs?per_page=100" \
+                | python3 -m meta.scripts.enforcement.runner_never_assigned \
+                  "Build and test (darwin_arm64)"
+              MSG="GitHub never assigned the darwin_arm64 job a runner,"
+              echo "::warning::${MSG} so darwin was not tested on this commit."
+              ;;
+            *) exit 1 ;;
+          esac
 
   coverage:
     name: Coverage

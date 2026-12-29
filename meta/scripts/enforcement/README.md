@@ -30,6 +30,11 @@ own check name carries the row that produced it — the gap
 [#311](https://github.com/Syndic/unnatural_designs/issues/311) closed. It cannot read the rules
 itself; the guard below is what does.
 
+`runner_never_assigned.py` is what ci.yml's `build-and-test-all` pipes the jobs API's answer into
+when `darwin_arm64` reports `abandoned`: it exits 0 only if that answer shows GitHub never assigned
+the job a runner. It exists for one temporary exemption, which
+[#455](https://github.com/Syndic/unnatural_designs/issues/455) tracks removing.
+
 `check_repository_constraints.py` is the one guard in `meta/scripts` with a script half that reads
 outside the tree, and so the only one that cannot ride `bazel test //...` — its verdict moves with
 repo settings rather than with the commit, which is why it runs as `security.yml`'s

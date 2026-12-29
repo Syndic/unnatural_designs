@@ -54,7 +54,9 @@ _STEP_OUTPUT_RE = re.compile(r"^\$\{\{\s*steps\.(\w+)\.outputs\.(\w+)\s*\}\}$")
 
 # Every result a `needs:` job can report other than success. `skipped` is the one that matters:
 # it is what a failed dependency and a false `if:` both produce, and what GitHub counts as a pass.
-_NOT_SUCCESS = ("failure", "cancelled", "skipped")
+# `abandoned` is missing from GitHub's docs: it is a job GitHub gave up on, for one because no
+# runner came free.
+_NOT_SUCCESS = ("failure", "cancelled", "skipped", "abandoned")
 
 
 def classify_step() -> dict:

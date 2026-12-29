@@ -50,8 +50,9 @@ _CONTENT = {
     "ty": "Python source",
     "shellcheck": "shell scripts",
     "actionlint": "the programs in workflow files: expressions, and shell in `run:` blocks",
-    "build-and-test-per-target": "everything, per platform",
-    "build-and-test-all": "its matrix's results",
+    "build-and-test-per-target": "everything, per Linux platform",
+    "build-and-test-darwin": "everything, on darwin_arm64",
+    "build-and-test-all": "its matrices' results",
     "coverage": "everything, once more under coverage instrumentation",
     "coverage-upload": "the lcov artifact `coverage` produced",
 }
@@ -75,6 +76,7 @@ _METADATA_BAZEL_SUBCOMMANDS = frozenset({"mod"})
 _CONTENT_EDGES = {
     ("golangci-lint-all", "golangci-lint"): "a fan-in over its own matrix",
     ("build-and-test-all", "build-and-test-per-target"): "a fan-in over its own matrix",
+    ("build-and-test-all", "build-and-test-darwin"): "a fan-in over its own matrix",
     ("coverage-upload", "coverage"): "uploads the artifact `coverage` writes",
 }
 

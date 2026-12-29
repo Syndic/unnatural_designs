@@ -201,7 +201,10 @@ CI builds and tests every PR against each supported platform (`linux_x86_64`, `l
 `ubuntu-24.04-arm`, `macos-latest`) so the build host always equals the target. Linux rows
 register their matching BuildBuddy executor as an exec candidate via `--config=<platform>`;
 darwin executes on the runner because BB has no macOS executors. No emulation layer (qemu,
-Rosetta) anywhere in the build. A change that breaks any platform fails CI before it can land.
+Rosetta) anywhere in the build. A change that breaks any platform fails CI before it can land, with
+one temporary exception: if GitHub never assigns the `darwin_arm64` job a runner, a change can land
+without having been tested on darwin (see [What makes a check
+binding](#what-makes-a-check-binding)).
 
 Local builds default to the host platform. To build for a different target, use the
 platform-shortcut config:
@@ -334,7 +337,11 @@ A matrix job is required through its fan-in - `Build and test (all targets)`,
 `golangci-lint (all modules)`, `govulncheck (all modules)`, `CodeQL Analysis (all languages)`,
 `Base image (all platforms)` - because its own check name carries the row that produced it and so
 moves with the matrix. Each fan-in depends on every row and runs `if: always()`, so requiring the
-one stable name requires them all, and adding a row needs no ruleset edit.
+one stable name requires them all, and adding a row needs no ruleset edit. A fan-in fails on any
+result but `success`, except where `FAN_IN_EXEMPTIONS` in the manifest records an exemption and its
+reason. One of those is temporary: while GitHub is short of macOS arm64 runners, `Build and test
+(all targets)` passes with a warning when the `darwin_arm64` job was never assigned one.
+[#455](https://github.com/Syndic/unnatural_designs/issues/455) tracks removing it.
 
 The list itself is repo settings, invisible from this tree. The manifest catches the half that is
 visible - a new job in neither list, and a rename that leaves an entry naming a check no job
