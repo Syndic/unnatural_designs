@@ -10,6 +10,31 @@ Being plain Python also keeps `classify_changed_paths.py` dependency-free under 
 which matters in the job that feeds a required check. The constants carry their own rationale, so
 neither this file nor the workflows restate which paths are in a set.
 
+Every set there matches the module's own path, so an edit to a set re-runs whatever that set
+gates.
+
+Three more kinds of set say which ware a file counts toward, for the release checks in
+[`releases/`](../releases/README.md). Each is defined in a module of its own, and that module is in
+the set it defines, so an edit to one counts toward exactly the wares it describes:
+
+- `COMMON`, in `common_file_pattern_set.py`, matches what every ware is built from. A change
+  under it is a change to every ware.
+- `SOURCES`, in a `source_file_pattern_set.py` in each ware's directory, matches what else that
+  ware is built from. A change under it is a change to that ware.
+- `REPO`, in `repository_file_pattern_set.py`, matches every file that belongs to no ware. A
+  change under it is a change to no ware.
+
+A ware's *source file pattern set* is `COMMON` and its own `SOURCES`, joined for every ware in
+[`releases/sources.py`](../releases/sources.py). Registering a ware is that module in its
+directory, an entry in that join, and an entry in the
+[ware registry](../releases/ware_registry.py). An `import` statement has to be able to name the
+module, so each segment of the ware's directory path is a Python identifier.
+
+The sets CI gates on are built from these where they mean the same files: `BAZEL` holds `COMMON`'s
+manifests, and `BASE`, the base image's publish gate, holds that ware's whole source file pattern
+set. So `path_classification_pattern_sets.py` itself is the repository's, and an edit to a set
+only CI reads counts toward no ware.
+
 `classify_changed_paths.py` and
 [`derived_files/base_image_pin_hook.py`](../derived_files/base_image_pin_hook.py) are its consumers.
 The first turns a three-dot diff into `name=true|false` step outputs for `devcontainer.yml`,

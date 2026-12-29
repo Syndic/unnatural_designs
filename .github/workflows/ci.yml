@@ -119,6 +119,41 @@ jobs:
           python-version-file: .python-version
       - run: python3 -m meta.scripts.tree_checks.check_secrets_dir
 
+  # The three release checks that read only the tree's declarations: the ware registry, the
+  # version files it names, and the pattern sets every tracked file is classified by. See
+  # meta/scripts/releases/README.md.
+  ware-registry-check:
+    name: Ware registry check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: .python-version
+      - run: python3 -m meta.scripts.releases.check_ware_registry
+
+  # One name on every branch: the check picks its rule by the kind of the run's target branch, so
+  # no step here is conditional.
+  version-file-check:
+    name: Version file check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: .python-version
+      - run: python3 -m meta.scripts.releases.check_version_files
+
+  file-classification-check:
+    name: File classification check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: .python-version
+      - run: python3 -m meta.scripts.releases.check_file_classification
+
   # ── Content checks: read code, or build and test it ───────────────────────────────────────
   # Each waits on every metadata check — through this anchor, or through the job it fans in or
   # consumes — and on no other content check. A fan-in's `always()` is the only `if:` here.
@@ -133,6 +168,9 @@ jobs:
       adr-numbers-check,
       python-version-check,
       secrets-check,
+      ware-registry-check,
+      version-file-check,
+      file-classification-check,
     ]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -164,6 +202,37 @@ jobs:
           # per-module go.mod files, none at the root).
           cache: false
       - run: python3 -m meta.scripts.tree_checks.check_no_cgo
+
+  # The two release checks that ask the build graph, which is content work: `bazel query` loads
+  # every package. `--config=ci` for consistency with the other Bazel jobs; a query runs no
+  # actions.
+  unregistered-publishing-target-check:
+    name: Unregistered publishing target check
+    runs-on: ubuntu-latest
+    needs: *metadata-gate
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-bazel-remote
+        with:
+          buildbuddy-api-key: ${{ secrets.BUILDBUDDY_API_KEY }}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: .python-version
+      - run: python3 -m meta.scripts.releases.check_publishing_targets -- --config=ci
+
+  source-coverage-check:
+    name: Source coverage check
+    runs-on: ubuntu-latest
+    needs: *metadata-gate
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-bazel-remote
+        with:
+          buildbuddy-api-key: ${{ secrets.BUILDBUDDY_API_KEY }}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: .python-version
+      - run: python3 -m meta.scripts.releases.check_source_coverage -- --config=ci
 
   # TEND(lang-expand): this job lints Go only. When a new language is adopted, add a sibling
   # job (e.g. ruff for Python) — do not extend this matrix, the linter is Go-specific.

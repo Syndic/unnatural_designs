@@ -50,7 +50,8 @@ in their own sense, since each context's vocabulary is its own.
   helpers), `path_classification/` (changed-path classification), `tree_checks/` (repo-health
   checks), `enforcement/` (what `main` requires, and the guards holding the repo to it),
   `scan_completeness/` (scan and coverage reports), `derived_files/` (Go module lists, base-image
-  pin sync) and `renovate/` (manual-job triggering, and guards on `renovate.json`) — and
+  pin sync), `renovate/` (manual-job triggering, and guards on `renovate.json`) and `releases/`
+  (the ware registry and the checks holding the tree to it) — and
   `meta/devcontainer_base/` (the shared devcontainer base image, whose README is the canonical home
   for the container plumbing this repo and `Syndic/.dotfiles` both consume).
 

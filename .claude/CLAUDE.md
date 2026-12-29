@@ -100,6 +100,12 @@ one: it reads GHCR, and sits beside the probe whose answer the workflow's requir
 needs no schedule, since a publish can only fail on a push to `main` and the next PR or push runs
 the check.
 
+`pr-title.yml` is scoped the same way, to one input instead of one subject: `Conventional PR
+title check` reads a pull request's title and base branch and nothing in the tree, so it is not a
+tree check and has no `push` trigger. It lists `edited` among its `pull_request` types so a
+retitle re-runs it, and it is the only workflow that does, so a retitle re-runs nothing else.
+`//meta/scripts/releases:test_conventional_titles` holds both.
+
 By that axis `golangci-lint` and `modules-check` belong in `ci.yml`: a completeness gate over
 hand-listed matrices is a pure function of the tree, so its one run there is the whole of it. Note
 `check_modules.py` globs *every* file in `.github/workflows/`, so that single run validates
@@ -243,14 +249,16 @@ merge and is impossible to miss; this one blocks none and is invisible. The same
 allows a required job only `always()` or `!cancelled()` — the two that always run — and refuses
 `continue-on-error`, which buys a green report whatever the job did. A job that genuinely should
 not always run belongs in the manifest's not-required list, and work it should sometimes skip
-belongs behind a step-level condition.
+belongs behind a step-level condition. A check whose rule differs by branch needs neither: it
+picks the rule itself, as `Version file check` does (`meta/scripts/releases/README.md`).
 
-## Path-classification pattern sets live in one module
+## Path-classification pattern sets CI gates on live in one module
 
 `meta/scripts/path_classification/path_classification_pattern_sets.py` defines every named pattern
-set the repo classifies paths against. They are module-level constants composed by set union, so
-composition is the language's rather than something this repo implements. Consumers of the
-classifier name a set rather than restating a pattern. Two other pre-commit hooks — `uv-lock-fresh`
+set CI and the pre-commit hooks classify paths against. They are module-level constants composed
+by set union, so composition is the language's rather than something this repo implements.
+Consumers of the classifier name a set rather than restating a pattern. Two other pre-commit
+hooks — `uv-lock-fresh`
 and `bazel-mod-tidy` — still carry their own overlapping `files:` regexes, deliberately: neither has
 a second consumer to agree with, so neither earns the cost of self-gating, which is a run on every
 commit. The rationale for each set lives beside it — this section carries only what is invisible
@@ -280,6 +288,14 @@ from there:
   the pin rewrite concurrently, where a read can catch the other's truncating write mid-flight.
   Serial makes any split sequential, and both halves of the hook's work are idempotent under
   repetition, so a repeat costs a process spawn against a warm Bazel cache.
+- **The sets that say which ware a file counts toward are not in that module.** `COMMON` (every
+  ware), each ware's own `SOURCES` (one ware) and `REPO` (no ware) each have a module of their
+  own, so an edit to one counts toward exactly the wares it describes;
+  `meta/scripts/path_classification/README.md` has the layout. `BAZEL` and `BASE` are built from
+  them, so the base image's publish gate cannot miss a file that counts toward its version.
+  `File classification check` holds each tracked file to a ware's set or `REPO`, and to never
+  both, and `Source coverage check` fails a build input of a ware's publishing target that its
+  set misses.
 - **`//meta/scripts/path_classification:test_classify_changed_paths` deliberately does not test the
   sets.** It covers the classifier only — `TestSelect` reads `SETS` because resolving a caller's
   name against them is what `select` does, but asserts nothing about their contents.

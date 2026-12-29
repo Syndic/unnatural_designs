@@ -220,7 +220,7 @@ future toolchain changes.
 ## CI
 
 Three GitHub Actions workflows run on every push to `main` and on every pull request, whatever
-branch it targets, so a PR stacked on another PR is checked too; a fourth runs on pull requests
+branch it targets, so a PR stacked on another PR is checked too; two more run on pull requests
 only. What makes any of their jobs binding is the ruleset, not the `needs:` edges
 between them — see [What makes a check binding](#what-makes-a-check-binding) below.
 
@@ -235,7 +235,12 @@ between them — see [What makes a check binding](#what-makes-a-check-binding) b
 | ADR number uniqueness check            | ADR numbers are unique repo-wide and filenames are `NNNN-kebab-slug.md`     |
 | Python version consistency check       | every Python language-level declaration agrees with `//:.python-version`    |
 | Secrets check                          | `secrets/` contains no committed files other than `secrets.md`              |
+| Ware registry check                    | every registered ware has a version file that parses and a pattern set      |
+| Version file check                     | every ware's version file holds the version its branch calls for            |
+| File classification check              | every tracked file is some ware's or the repository's, never both           |
 | No-cgo policy check                    | rejects `import "C"` and transitive deps that compile C/C++/cgo/SWIG        |
+| Unregistered publishing target check   | every `oci_push` in the build is a registered ware's publishing target      |
+| Source coverage check                  | each ware's source file pattern set covers its publishing target's inputs   |
 | `golangci-lint (<module>)`             | Go lint - one job per Go module                                             |
 | `golangci-lint (all modules)`          | Fan-in over the per-module jobs - the name to require in the ruleset        |
 | ruff                                   | `ruff format --check` and `ruff check` over all Python                      |
@@ -260,6 +265,12 @@ between them — see [What makes a check binding](#what-makes-a-check-binding) b
 | Trivy                                                          | Supply chain and filesystem scanning - secrets, CVEs across all ecosystems      |
 | `Repository constraint enforcement manifest consistency check` | Holds the enforcement manifest to the rules GitHub enforces on `main`           |
 
+**PR title** - runs on pull requests only, and again whenever a PR is edited:
+
+| Job                         | What it checks                                                           |
+| --------------------------- | ------------------------------------------------------------------------ |
+| Conventional PR title check | the title is `type(scope)!: description`; see [Releases](#releases)      |
+
 **Devcontainer** - builds the devcontainer image and smoke-tests the toolchain it ships (`bazel
 --version`, `go version`, `python3 --version`). The job is gated on a path diff against the PR base:
 it runs the build when the PR touched anything that can change what the devcontainer builds, and
@@ -269,7 +280,9 @@ the set itself; membership asks whether a path *can* reach the built image rathe
 given commit did, so it errs wide by design, and the `CHANGED` set in
 [`path_classification_pattern_sets.py`](meta/scripts/path_classification/path_classification_pattern_sets.py)
 is the list - composed by union over `BASE`, itself over `BAZEL`, with the members that cost
-something argued beside them. The path diff is its own job and a required check in its own right,
+something argued beside them. `BASE` holds the base image's whole source file pattern set, and the
+module defining the gate besides; see [Releases](#releases). The path diff is its own job and a
+required check in its own right,
 and the two jobs that hang off it fail when *it* fails: an unevaluated gate skips its consumers
 exactly the way a gate that ran and said no does, and GitHub counts a skipped required check as
 passed. Both guards are wanted - one blocks the merge, the other keeps a green check from claiming
@@ -306,7 +319,7 @@ enforces on `main` and fails when the two disagree either way. Changing the dema
 review like any other change - see [ADR
 0003](meta/docs/adr/0003-the-enforcement-manifest-is-a-demand-not-a-mirror.md).
 
-Every job in the two tables above is required except `Coverage upload`, which is advisory
+Every job in the three tables above is required except `Coverage upload`, which is advisory
 deliberately: Codecov is a service outside the tree, so its outage, or a fork PR without the token,
 must not block a merge. `Coverage` itself blocks, because it only fails when coverage could not run
 or measured nothing for a language that has tests. Whether coverage is *high enough* is Codecov's
@@ -348,6 +361,37 @@ visible - a new job in neither list, and a rename that leaves an entry naming a 
 reports - but it cannot see the ruleset move underneath it. So renaming a job, or adding one
 outside an existing matrix, still needs a settings edit that only the manifest's own staleness will
 hint at.
+
+## Releases
+
+Each thing this repository publishes is a *ware*, released on its own semver line. The model is
+[ADR-0004](docs/adr/0004-releases-are-cut-by-our-own-tooling.md) and the vocabulary is
+[`CONTEXT.md`](CONTEXT.md)'s, under "Releases".
+[`meta/scripts/releases/`](meta/scripts/releases/README.md) holds the registration the release
+process reads, and the checks that keep it true.
+
+- **The ware registry**,
+  [`ware_registry.py`](meta/scripts/releases/ware_registry.py), lists every ware: its directory,
+  which is its name; its version file; its source file pattern set, by name; and the Bazel target
+  that publishes it. The shared devcontainer base image is the only entry.
+- **A ware's version** is in `pyproject.toml` for a Python ware and in a `VERSION` file otherwise.
+  On `main` it is a snapshot version, `X.Y.Z+snapshot`, naming the highest release `main` has
+  taken, or `0.0.0` before the first.
+- **Every tracked file is a ware's or the repository's.** A ware's source file pattern set matches
+  what it is built from: the common file pattern set, which every ware has, and the ware's own
+  patterns. The repository file pattern set matches the files that belong to no ware. A ware's
+  own patterns are defined in its directory, and
+  [`meta/scripts/path_classification/`](meta/scripts/path_classification/README.md) has the other
+  two and how they fit together.
+  A new top-level directory or root file fails `File classification check` until it is added to
+  one of them.
+- **A PR's title is conventional**: `type(scope)!: description`, with the scope and `!` optional
+  and the type one of `TYPES` in
+  [`conventional_titles.py`](meta/scripts/releases/conventional_titles.py), which a refused title's
+  error also lists. PRs land by squash, so the title is the commit `main` records, and a ware's
+  next release may not bump by less than the titles since its last one call for: `!` is a breaking
+  change, `feat` a feature, anything else an other change. `renovate.json` sets
+  `semanticCommits` so Renovate's titles pass.
 
 ## Automation
 

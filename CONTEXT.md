@@ -72,13 +72,24 @@ One published, immutable version of one ware.
 
 **Source file pattern set**:
 The named set of path patterns matching every checked-in file a ware is built from, so a change
-under it is a change to that ware.
+under it is a change to that ware. It is the common file pattern set and the ware's own patterns.
 _Avoid_: input pattern set, input set
 
+**Common file pattern set**:
+The named set of path patterns matching the checked-in files every ware is built from. It is part
+of every ware's source file pattern set, so a change under it is a change to every ware.
+_Avoid_: shared set, global set
+
+**Repository file pattern set**:
+The named set of path patterns matching every tracked file that belongs to no ware: CI, repo
+tooling, docs, this repository's own devcontainer. It is disjoint from every ware's source file
+pattern set, so a change under it is a change to no ware.
+_Avoid_: common set, meta set, default set, catch-all
+
 **Snapshot version**:
-The version a ware carries on main and on any branch cut from it other than a release branch. It
-names the highest release main has taken, or `0.0.0` before the first, not the one the commit will
-become, and is not expected to be unique.
+The version a ware carries on main and on any branch cut from it, except a release branch that
+releases that ware. It names the highest release main has taken, or `0.0.0` before the first, not
+the one the commit will become, and is not expected to be unique.
 
 **Emergency break-fix (EBF)**:
 Patching a released minor line of a ware other than its newest, for consumers who need a fix now

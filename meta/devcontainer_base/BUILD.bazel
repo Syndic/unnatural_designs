@@ -1,6 +1,6 @@
 load("@rules_oci//oci:defs.bzl", "oci_image", "oci_image_index", "oci_load", "oci_push")
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
-load("@rules_python//python:defs.bzl", "py_test")
+load("@rules_python//python:defs.bzl", "py_library", "py_test")
 
 # Shared devcontainer base image, published to GHCR and consumed by Syndic repos.
 #
@@ -122,4 +122,12 @@ py_test(
     ],
     main = "test_image_layers.py",
     deps = ["//meta/scripts/common:runfiles_root_lib"],
+)
+
+# This ware's own source patterns, read by the release checks and by the publish gate built from
+# them.
+py_library(
+    name = "source_file_pattern_set_lib",
+    srcs = ["source_file_pattern_set.py"],
+    visibility = ["//meta/scripts:__subpackages__"],
 )

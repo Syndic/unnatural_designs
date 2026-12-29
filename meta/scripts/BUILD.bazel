@@ -16,6 +16,7 @@ py_test(
         "//meta/scripts/derived_files:srcs",
         "//meta/scripts/enforcement:srcs",
         "//meta/scripts/path_classification:srcs",
+        "//meta/scripts/releases:srcs",
         "//meta/scripts/renovate:srcs",
         "//meta/scripts/scan_completeness:srcs",
         "//meta/scripts/tree_checks:srcs",

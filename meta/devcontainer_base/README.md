@@ -361,6 +361,11 @@ neither a docker client nor a mounted socket).
 | `bazel run //meta/devcontainer_base:load` | a Docker daemon; loads `devcontainer-base:ci` |
 | `bazel run //meta/devcontainer_base:push` | credentials; pushes the index, no daemon |
 
+The image is a ware in the repository's
+[ware registry](../scripts/releases/ware_registry.py). [`VERSION`](VERSION) is its version file,
+and reads a snapshot version, `X.Y.Z+snapshot`, on `main`. The file is not an input to the image,
+so editing it does not move the digest.
+
 Because `pkg_tar` pins timestamps, rebuilds are byte-identical and the image digest is stable —
 so the same source produces the same digest on any machine. A `docker build` never did: it bakes
 fresh timestamps into the image config, which is why an equivalent rebuild still looked different.

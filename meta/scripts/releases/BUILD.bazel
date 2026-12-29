@@ -1,0 +1,116 @@
+load("@rules_python//python:defs.bzl", "py_library", "py_test")
+load("@unnatural_designs_pypi//:requirements.bzl", "requirement")
+
+# Every module here, for //meta/scripts:test_callers to resolve a `-m` name against.
+filegroup(
+    name = "srcs",
+    srcs = glob(["*.py"]),
+    visibility = ["//meta/scripts:__subpackages__"],
+)
+
+# The registry, and the pure functions the checks and the release jobs read it with. One library:
+# the modules import each other, and nothing outside this package takes one without the rest.
+py_library(
+    name = "releases_lib",
+    srcs = [
+        "branch_kinds.py",
+        "conventional_titles.py",
+        "minimum_bump.py",
+        "sources.py",
+        "versions.py",
+        "ware_registry.py",
+    ],
+    visibility = ["//meta/scripts:__subpackages__"],
+    deps = [
+        "//meta/devcontainer_base:source_file_pattern_set_lib",
+        "//meta/scripts/path_classification:common_file_pattern_set_lib",
+    ],
+)
+
+# The checks CI runs as `python3 -m`. Libraries without binaries: the workflows are their callers,
+# and //meta/scripts:test_callers holds those.
+py_library(
+    name = "checks_lib",
+    srcs = [
+        "bazel_query.py",
+        "check_file_classification.py",
+        "check_pr_title.py",
+        "check_publishing_targets.py",
+        "check_source_coverage.py",
+        "check_version_files.py",
+        "check_ware_registry.py",
+    ],
+    deps = [
+        ":releases_lib",
+        "//meta/scripts/common:workspace_lib",
+        "//meta/scripts/path_classification:repository_file_pattern_set_lib",
+    ],
+)
+
+py_test(
+    name = "test_versions",
+    size = "small",
+    srcs = ["test_versions.py"],
+    main = "test_versions.py",
+    deps = [":releases_lib"],
+)
+
+py_test(
+    name = "test_branch_kinds",
+    size = "small",
+    srcs = ["test_branch_kinds.py"],
+    main = "test_branch_kinds.py",
+    deps = [":releases_lib"],
+)
+
+py_test(
+    name = "test_conventional_titles",
+    size = "small",
+    srcs = ["test_conventional_titles.py"],
+    # Every workflow, by glob: "an edit re-runs nothing else" is a claim about all of them,
+    # including one added tomorrow. Renovate's config, since it titles its own PRs.
+    data = [
+        "//:renovate.json",
+        "//:workflows",
+    ],
+    main = "test_conventional_titles.py",
+    deps = [
+        ":checks_lib",
+        ":releases_lib",
+        "//meta/scripts/common:runfiles_root_lib",
+        requirement("pyyaml"),
+    ],
+)
+
+py_test(
+    name = "test_minimum_bump",
+    size = "small",
+    srcs = ["test_minimum_bump.py"],
+    main = "test_minimum_bump.py",
+    deps = [":releases_lib"],
+)
+
+py_test(
+    name = "test_tree_checks",
+    size = "small",
+    srcs = ["test_tree_checks.py"],
+    main = "test_tree_checks.py",
+    deps = [
+        ":checks_lib",
+        ":releases_lib",
+        "//meta/devcontainer_base:source_file_pattern_set_lib",
+        "//meta/scripts/path_classification:common_file_pattern_set_lib",
+        "//meta/scripts/path_classification:repository_file_pattern_set_lib",
+    ],
+)
+
+py_test(
+    name = "test_build_graph_checks",
+    size = "small",
+    srcs = ["test_build_graph_checks.py"],
+    main = "test_build_graph_checks.py",
+    deps = [
+        ":checks_lib",
+        ":releases_lib",
+    ],
+)
