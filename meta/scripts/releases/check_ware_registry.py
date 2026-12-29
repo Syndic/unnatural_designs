@@ -6,8 +6,7 @@ name is a directory, its version file exists and reads `X.Y.Z+snapshot` or exact
 source file pattern set exists. Both version shapes pass because this holds on every branch kind;
 which shape a branch requires is `check_version_files.py`'s.
 
-Names are judged first, and a bad one is reported alone: loading the pattern sets imports a module
-from every ware's directory, which fails on such a name.
+Names are judged first, and a bad one is reported alone.
 
 Usage: python3 -m meta.scripts.releases.check_ware_registry
 """
@@ -61,7 +60,8 @@ def findings(root: Path, wares: Iterable[Ware], sets: Mapping[str, tuple[str, ..
 def main() -> int:
     found = name_findings(WARES)
     if not found:
-        # Not at module level: a name found above makes this import fail.
+        # Not at module level: this imports a module from every ware's directory, which fails on a
+        # name found above.
         from meta.scripts.releases.sources import SOURCE_SETS
 
         found = findings(workspace_root(), WARES, SOURCE_SETS)

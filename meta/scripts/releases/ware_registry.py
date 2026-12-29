@@ -6,11 +6,11 @@ Constants and nothing else, in the style of
 file pattern set, which `sources.py` builds. The vocabulary (ware, source file pattern set,
 snapshot version) is root `CONTEXT.md`'s, under "Releases"; the release model is `docs/adr/0004`.
 
-Registering a ware is adding an entry here and a version file reading `0.0.0+snapshot`.
-`meta/scripts/path_classification/README.md` has what its source file pattern set adds to that, and
-the rule its directory's name has to follow. The checks beside this module hold the rest:
-`check_ware_registry` the entry itself, `check_version_files` the version its branch calls for,
-`check_file_classification` that every tracked file is some ware's or the repository's,
+Registering a ware is adding an entry here, a version file reading `0.0.0+snapshot`, and its source
+file pattern set. `meta/scripts/path_classification/README.md` has the steps for the set, and the
+rule every segment of the ware's directory path has to follow. The checks beside this module hold
+the rest: `check_ware_registry` the entry itself, `check_version_files` the version its branch calls
+for, `check_file_classification` that every tracked file is some ware's or the repository's,
 `check_publishing_targets` that nothing publishes unregistered, and `check_source_coverage` that
 the named pattern set covers what the publishing target is built from.
 """

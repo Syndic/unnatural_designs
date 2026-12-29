@@ -4,7 +4,6 @@ except where a test below says it reads the real registry or sets."""
 
 import importlib
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -33,6 +32,11 @@ _IMAGE = Ware("images/base", "images/base/VERSION", "image", "//images/base:push
 _TOOL = Ware("tools/thing", "tools/thing/pyproject.toml", "tool", "//tools/thing:push")
 _SETS = {"image": (r"^images/base/", r"^MODULE\.bazel$"), "tool": (r"^tools/thing/",)}
 _REPO = (r"^docs/", r"^README\.md$", r"^tools/")
+
+
+def _path_of(module) -> str:
+    """Where `module`'s source is, relative to the repository root."""
+    return module.__name__.replace(".", "/") + ".py"
 
 
 class _Tree(unittest.TestCase):
@@ -121,9 +125,7 @@ class TestWareRegistryCheckOnAnUnimportableWare(_Tree):
     def setUp(self):
         super().setUp()
         for module in (check_ware_registry, sources, versions, ware_registry, workspace):
-            target = self.root / (module.__name__.replace(".", "/") + ".py")
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(module.__file__, target)
+            self.write(_path_of(module), Path(module.__file__).read_text(encoding="utf-8"))
 
     def register(self, name: str) -> None:
         self.write(f"{name}/VERSION", "0.0.0+snapshot\n")
@@ -134,7 +136,7 @@ class TestWareRegistryCheckOnAnUnimportableWare(_Tree):
         self.append(sources, f"from {package} import source_file_pattern_set as added\n")
 
     def append(self, module, text: str) -> None:
-        with (self.root / (module.__name__.replace(".", "/") + ".py")).open("a") as copy:
+        with (self.root / _path_of(module)).open("a") as copy:
             copy.write(text)
 
     def run_module(self, module) -> subprocess.CompletedProcess[str]:
@@ -320,20 +322,19 @@ class TestTheRealRegistry(unittest.TestCase):
                 module = self.own_patterns_module(ware)
                 self.assertEqual(SOURCE_SETS[ware.source_set], (*COMMON, *module.SOURCES))
                 # In the directory, so an edit to the patterns counts toward the ware.
-                self.assertTrue(matches(module.__name__.replace(".", "/") + ".py", module.SOURCES))
+                self.assertTrue(matches(_path_of(module), module.SOURCES))
 
     def test_no_wares_own_patterns_match_another_wares_module_or_the_common_sets(self):
         # Every ware has the common set's module through the common set. One naming it too would
         # hide a ware that stopped getting the common set.
-        common = common_file_pattern_set.__name__.replace(".", "/") + ".py"
+        common = _path_of(common_file_pattern_set)
         modules = {ware.name: self.own_patterns_module(ware) for ware in WARES}
         for name, module in modules.items():
             with self.subTest(ware=name):
                 self.assertFalse(matches(common, module.SOURCES))
                 for other, theirs in modules.items():
                     if other != name:
-                        path = theirs.__name__.replace(".", "/") + ".py"
-                        self.assertFalse(matches(path, module.SOURCES))
+                        self.assertFalse(matches(_path_of(theirs), module.SOURCES))
 
     def test_every_set_is_some_registered_wares(self):
         # Own patterns joined in `sources.py` that no ware names count toward nothing, and no

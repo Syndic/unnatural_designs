@@ -13,7 +13,7 @@ is defined.
 
 | Module                         | Holds                                                                                   | CI job                                 |
 | ------------------------------ | --------------------------------------------------------------------------------------- | -------------------------------------- |
-| `check_ware_registry.py`       | each ware's name imports and is a directory, its version parses, its pattern set exists   | `Ware registry check`                  |
+| `check_ware_registry.py`       | each ware has an importable name, a directory, a version that parses, and a pattern set   | `Ware registry check`                  |
 | `check_version_files.py`       | each version file holds the version its branch calls for                                  | `Version file check`                   |
 | `check_file_classification.py` | each tracked file is a ware's or the repository's, none both                              | `File classification check`            |
 | `check_publishing_targets.py`  | the build's publishing targets and the registry's are the same set                       | `Unregistered publishing target check` |
