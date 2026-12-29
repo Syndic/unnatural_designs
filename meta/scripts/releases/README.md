@@ -7,8 +7,9 @@ what is here and decide nothing themselves.
 
 [`ware_registry.py`](ware_registry.py) is the registry: constants and nothing else, one record per
 ware. A ware's source file pattern set is named there and built in [`sources.py`](sources.py) from
-the common file pattern set and the ware's own patterns. Those, and the repository file pattern
-set, are defined in [`path_classification/`](../path_classification/README.md).
+the common file pattern set and the ware's own patterns, which are a module in the ware's
+directory. [`path_classification/`](../path_classification/README.md) has where each kind of set
+is defined.
 
 | Module                         | Holds                                                                                   | CI job                                 |
 | ------------------------------ | --------------------------------------------------------------------------------------- | -------------------------------------- |

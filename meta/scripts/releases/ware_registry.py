@@ -39,9 +39,9 @@ class Ware(NamedTuple):
 
 WARES: Final[tuple[Ware, ...]] = (
     Ware(
-        name="meta/devcontainer-base",
-        version_file="meta/devcontainer-base/VERSION",
+        name="meta/devcontainer_base",
+        version_file="meta/devcontainer_base/VERSION",
         source_set="devcontainer_base",
-        publishing_target="//meta/devcontainer-base:push",
+        publishing_target="//meta/devcontainer_base:push",
     ),
 )

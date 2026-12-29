@@ -4,17 +4,16 @@ except where a test below says it reads the real registry or sets."""
 
 import importlib
 import os
-import pkgutil
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from meta.scripts.path_classification import ware_pattern_sets
+from meta.devcontainer_base import source_file_pattern_set as devcontainer_base
+from meta.scripts.path_classification import common_file_pattern_set
 from meta.scripts.path_classification.common_file_pattern_set import COMMON
 from meta.scripts.path_classification.repository_file_pattern_set import REPO
-from meta.scripts.path_classification.ware_pattern_sets import devcontainer_base
 from meta.scripts.releases import (
     check_file_classification,
     check_version_files,
@@ -217,10 +216,10 @@ class TestTheRealRegistry(unittest.TestCase):
 
     def test_the_base_image_is_the_first_ware(self):
         ware = WARES[0]
-        self.assertEqual(ware.name, "meta/devcontainer-base")
-        self.assertEqual(ware.version_file, "meta/devcontainer-base/VERSION")
+        self.assertEqual(ware.name, "meta/devcontainer_base")
+        self.assertEqual(ware.version_file, "meta/devcontainer_base/VERSION")
         self.assertEqual(SOURCE_SETS[ware.source_set], (*COMMON, *devcontainer_base.SOURCES))
-        self.assertEqual(ware.publishing_target, "//meta/devcontainer-base:push")
+        self.assertEqual(ware.publishing_target, "//meta/devcontainer_base:push")
 
     def test_every_version_file_is_in_its_own_wares_set(self):
         # Otherwise the file classification check would want it in REPO, where a release's
@@ -230,14 +229,29 @@ class TestTheRealRegistry(unittest.TestCase):
                 self.assertTrue(matches(ware.version_file, SOURCE_SETS[ware.source_set]))
                 self.assertFalse(matches(ware.version_file, REPO))
 
-    def test_every_wares_own_patterns_are_some_registered_wares(self):
-        # A module under ware_pattern_sets/ that no ware names counts toward nothing, and the
-        # repository set leaves that directory's modules out, so nothing else would say so.
-        named = {SOURCE_SETS[ware.source_set] for ware in WARES}
-        for info in pkgutil.iter_modules(ware_pattern_sets.__path__):
-            with self.subTest(module=info.name):
-                module = importlib.import_module(f"{ware_pattern_sets.__name__}.{info.name}")
-                self.assertIn((*COMMON, *module.SOURCES), named)
+    def own_patterns_module(self, ware: Ware):
+        return importlib.import_module(f"{ware.name.replace('/', '.')}.source_file_pattern_set")
+
+    def test_every_wares_own_patterns_are_a_module_in_its_directory(self):
+        for ware in WARES:
+            with self.subTest(ware=ware.name):
+                module = self.own_patterns_module(ware)
+                self.assertEqual(SOURCE_SETS[ware.source_set], (*COMMON, *module.SOURCES))
+                # In the directory, so an edit to the patterns counts toward the ware.
+                self.assertTrue(matches(module.__name__.replace(".", "/") + ".py", module.SOURCES))
+
+    def test_no_wares_own_patterns_match_another_wares_module_or_the_common_sets(self):
+        # Every ware has the common set's module through the common set. One naming it too would
+        # hide a ware that stopped getting the common set.
+        common = common_file_pattern_set.__name__.replace(".", "/") + ".py"
+        modules = {ware.name: self.own_patterns_module(ware) for ware in WARES}
+        for name, module in modules.items():
+            with self.subTest(ware=name):
+                self.assertFalse(matches(common, module.SOURCES))
+                for other, theirs in modules.items():
+                    if other != name:
+                        path = theirs.__name__.replace(".", "/") + ".py"
+                        self.assertFalse(matches(path, module.SOURCES))
 
     def test_every_wares_set_holds_the_common_set(self):
         for name, patterns in SOURCE_SETS.items():

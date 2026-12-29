@@ -22,8 +22,8 @@ py_library(
     ],
     visibility = ["//meta/scripts:__subpackages__"],
     deps = [
+        "//meta/devcontainer_base:source_file_pattern_set_lib",
         "//meta/scripts/path_classification:common_file_pattern_set_lib",
-        "//meta/scripts/path_classification/ware_pattern_sets:ware_pattern_sets_lib",
     ],
 )
 
@@ -98,9 +98,9 @@ py_test(
     deps = [
         ":checks_lib",
         ":releases_lib",
+        "//meta/devcontainer_base:source_file_pattern_set_lib",
         "//meta/scripts/path_classification:common_file_pattern_set_lib",
         "//meta/scripts/path_classification:repository_file_pattern_set_lib",
-        "//meta/scripts/path_classification/ware_pattern_sets:ware_pattern_sets_lib",
     ],
 )
 

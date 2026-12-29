@@ -256,8 +256,9 @@ picks the rule itself, as `Version file check` does (`meta/scripts/releases/READ
 
 `meta/scripts/path_classification/path_classification_pattern_sets.py` defines every named pattern
 set CI and the pre-commit hooks classify paths against. They are module-level constants composed
-by set union, so composition is the language's rather than something this repo implements. Consumers of the
-classifier name a set rather than restating a pattern. Two other pre-commit hooks — `uv-lock-fresh`
+by set union, so composition is the language's rather than something this repo implements.
+Consumers of the classifier name a set rather than restating a pattern. Two other pre-commit
+hooks — `uv-lock-fresh`
 and `bazel-mod-tidy` — still carry their own overlapping `files:` regexes, deliberately: neither has
 a second consumer to agree with, so neither earns the cost of self-gating, which is a run on every
 commit. The rationale for each set lives beside it — this section carries only what is invisible

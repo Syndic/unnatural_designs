@@ -29,10 +29,9 @@ REPO = (
     r"^README\.md$",
     r"^CONTEXT(-MAP)?\.md$",
     r"^meta/CONTEXT\.md$",
-    # Repo tooling, this module included. Everything under meta/scripts/ but the modules that
-    # define what wares are built from: the common file pattern set, and each ware's own patterns.
-    r"^meta/scripts/"
-    r"(?!path_classification/(common_file_pattern_set\.py$|ware_pattern_sets/[^/]+\.py$))",
+    # Repo tooling, this module included. Everything under meta/scripts/ but the module that
+    # defines the common file pattern set, which every ware is built from.
+    r"^meta/scripts/(?!path_classification/common_file_pattern_set\.py$)",
     r"^meta/BUILD\.bazel$",
     # Root configuration. MODULE.bazel and .bazelversion are absent because every ware has them;
     # MODULE.bazel.lock is here because nothing reads a ware's inputs from it.

@@ -19,7 +19,7 @@ _WORKFLOWS = RUNFILES_ROOT / ".github/workflows"
 _TITLE_WORKFLOW = "pr-title.yml"
 _RENOVATE = RUNFILES_ROOT / "renovate.json"
 
-_EBF = "ebf/meta/devcontainer-base/v0.3.1"
+_EBF = "ebf/meta/devcontainer_base/v0.3.1"
 
 
 def _triggers(workflow: dict) -> dict:
@@ -41,7 +41,7 @@ class TestChangeKind(unittest.TestCase):
             ("fix(ci): mend a thing (#440)", ChangeKind.OTHER),
             ("chore(deps): update all non-major dependencies", ChangeKind.OTHER),
             ("docs(adr): amend ADR-0001", ChangeKind.OTHER),
-            ("chore(release): meta/devcontainer-base 1.0.0", ChangeKind.OTHER),
+            ("chore(release): meta/devcontainer_base 1.0.0", ChangeKind.OTHER),
             ("revert: feat: add a thing", ChangeKind.OTHER),
         ):
             with self.subTest(title=title):

@@ -3,6 +3,7 @@
 import re
 import unittest
 
+from meta.devcontainer_base import source_file_pattern_set as devcontainer_base
 from meta.scripts.path_classification import (
     common_file_pattern_set,
     path_classification_pattern_sets,
@@ -10,7 +11,6 @@ from meta.scripts.path_classification import (
 )
 from meta.scripts.path_classification.common_file_pattern_set import COMMON
 from meta.scripts.path_classification.repository_file_pattern_set import REPO
-from meta.scripts.path_classification.ware_pattern_sets import devcontainer_base
 
 
 def path_of(module) -> str:
@@ -29,17 +29,15 @@ class TestRepositoryFilePatternSet(unittest.TestCase):
         for path in (
             path_of(common_file_pattern_set),
             path_of(devcontainer_base),
-            "meta/scripts/path_classification/ware_pattern_sets/a_ware_registered_later.py",
             "MODULE.bazel",
             ".bazelversion",
-            "meta/devcontainer-base/BUILD.bazel",
-            "meta/devcontainer-base/VERSION",
-            "meta/devcontainer-base/scripts/devcontainer-plumbing.sh",
+            "meta/devcontainer_base/BUILD.bazel",
+            "meta/devcontainer_base/VERSION",
+            "meta/devcontainer_base/scripts/devcontainer-plumbing.sh",
         ):
             with self.subTest(path=path):
                 self.assertFalse(self.in_repo(path))
-                if "registered_later" not in path:
-                    self.assertTrue(any(re.search(pattern, path) for pattern in sources))
+                self.assertTrue(any(re.search(pattern, path) for pattern in sources))
 
     def test_it_claims_the_module_that_defines_it(self):
         self.assertTrue(self.in_repo(path_of(repository_file_pattern_set)))
@@ -50,7 +48,6 @@ class TestRepositoryFilePatternSet(unittest.TestCase):
             "classify_changed_paths.py",
             "BUILD.bazel",
             "README.md",
-            "ware_pattern_sets/BUILD.bazel",
         ):
             with self.subTest(name=name):
                 self.assertTrue(self.in_repo(f"{package}/{name}"))

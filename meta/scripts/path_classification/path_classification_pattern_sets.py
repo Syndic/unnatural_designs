@@ -19,8 +19,8 @@ from __future__ import annotations
 
 # Imported as modules, not names: :test_path_classification_pattern_sets reads every upper-case
 # tuple in this namespace as a set defined here.
+from meta.devcontainer_base import source_file_pattern_set as devcontainer_base
 from meta.scripts.path_classification import common_file_pattern_set as common
-from meta.scripts.path_classification.ware_pattern_sets import devcontainer_base
 
 # The module you are reading, as a path. Every set below carries it — directly if it composes no
 # other set, otherwise through the one it composes — because a check's effective domain is part of

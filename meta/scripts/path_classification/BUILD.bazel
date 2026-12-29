@@ -16,7 +16,7 @@ py_library(
     visibility = ["//meta/scripts:__subpackages__"],
     deps = [
         ":common_file_pattern_set_lib",
-        "//meta/scripts/path_classification/ware_pattern_sets:ware_pattern_sets_lib",
+        "//meta/devcontainer_base:source_file_pattern_set_lib",
     ],
 )
 
@@ -38,7 +38,7 @@ py_test(
 )
 
 # What every ware is built from. A module of its own, so an edit to it counts toward every ware
-# and an edit to any other set does not. Each ware's own patterns are in //…/ware_pattern_sets.
+# and an edit to any other set does not. Each ware's own patterns are in the ware's package.
 py_library(
     name = "common_file_pattern_set_lib",
     srcs = ["common_file_pattern_set.py"],
@@ -53,7 +53,7 @@ py_test(
     deps = [
         ":common_file_pattern_set_lib",
         ":path_classification_pattern_sets_lib",
-        "//meta/scripts/path_classification/ware_pattern_sets:ware_pattern_sets_lib",
+        "//meta/devcontainer_base:source_file_pattern_set_lib",
     ],
 )
 
@@ -73,7 +73,7 @@ py_test(
         ":common_file_pattern_set_lib",
         ":path_classification_pattern_sets_lib",
         ":repository_file_pattern_set_lib",
-        "//meta/scripts/path_classification/ware_pattern_sets:ware_pattern_sets_lib",
+        "//meta/devcontainer_base:source_file_pattern_set_lib",
     ],
 )
 

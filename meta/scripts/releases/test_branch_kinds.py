@@ -9,7 +9,7 @@ class TestBranchKind(unittest.TestCase):
     def test_kinds_by_prefix(self):
         for branch, kind in (
             ("release/20261205T1830Z", RELEASE),
-            ("ebf/meta/devcontainer-base/v1.2.4", EBF),
+            ("ebf/meta/devcontainer_base/v1.2.4", EBF),
             ("main", OTHER),
             ("feature/release/x", OTHER),
             ("release", OTHER),

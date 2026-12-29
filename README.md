@@ -379,8 +379,10 @@ process reads, and the checks that keep it true.
   taken, or `0.0.0` before the first.
 - **Every tracked file is a ware's or the repository's.** A ware's source file pattern set matches
   what it is built from: the common file pattern set, which every ware has, and the ware's own
-  patterns. The repository file pattern set matches the files that belong to no ware. All three
-  are defined in [`meta/scripts/path_classification/`](meta/scripts/path_classification/README.md).
+  patterns. The repository file pattern set matches the files that belong to no ware. A ware's
+  own patterns are defined in its directory, and
+  [`meta/scripts/path_classification/`](meta/scripts/path_classification/README.md) has the other
+  two and how they fit together.
   A new top-level directory or root file fails `File classification check` until it is added to
   one of them.
 - **A PR's title is conventional**: `type(scope)!: description`, with the scope and `!` optional

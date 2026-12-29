@@ -2,8 +2,9 @@
 
 A ware's set is the common file pattern set and the ware's own patterns. The join is made here,
 for every ware, so none can leave the common set out. The patterns are
-`meta/scripts/path_classification/`'s: `common_file_pattern_set.py`, and one module per ware under
-`ware_pattern_sets/`. A ware names its set by its key in `SOURCE_SETS` (`ware_registry.py`).
+`common_file_pattern_set.py` in `meta/scripts/path_classification/`, and a
+`source_file_pattern_set.py` in each ware's directory. A ware names its set by its key in
+`SOURCE_SETS` (`ware_registry.py`).
 """
 
 from __future__ import annotations
@@ -11,8 +12,8 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable, Mapping
 
+from meta.devcontainer_base import source_file_pattern_set as devcontainer_base
 from meta.scripts.path_classification.common_file_pattern_set import COMMON
-from meta.scripts.path_classification.ware_pattern_sets import devcontainer_base
 from meta.scripts.releases.ware_registry import Ware
 
 # Each ware's own patterns, by the name its registration gives.
