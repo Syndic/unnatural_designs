@@ -122,6 +122,16 @@ this task type and add the corresponding entry at each location.
 grep -rn "TEND(project-expand)" .
 ```
 
+#### `publish-expand`
+
+The marked list names the ways this repository publishes. When a new way to publish is adopted (a
+rule kind, a registry, a release asset), grep for this task type and make the corresponding
+addition at each location.
+
+```sh
+grep -rn "TEND(publish-expand)" .
+```
+
 #### `tooling`
 
 The marked config is appropriate for the current tooling versions, but is likely to change in a
@@ -129,6 +139,15 @@ future version of the tooling, and should be considered as tools are upgraded.
 
 ```sh
 grep -rn "TEND(tooling)" .
+```
+
+#### `ware-expand`
+
+The marked config enumerates the wares this repository publishes. When a new ware is registered,
+grep for this task type and add the corresponding entry at each location.
+
+```sh
+grep -rn "TEND(ware-expand)" .
 ```
 
 ---

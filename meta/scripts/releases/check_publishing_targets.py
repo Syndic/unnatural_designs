@@ -18,8 +18,9 @@ from meta.scripts.common.workspace import exit_status
 from meta.scripts.releases.bazel_query import bazel_flags, query
 from meta.scripts.releases.ware_registry import REGISTRY, WARES, Ware
 
-# The rule kinds that publish. A new way to publish (a wheel upload, a release asset) is a kind
-# to add here when its rule is adopted, or its targets go unseen.
+# The rule kinds that publish.
+# TEND(publish-expand): add the rule kind of each new way to publish (a wheel upload, a release
+# asset) when its rule is adopted, or its targets go unseen.
 PUBLISHING_KINDS = ("oci_push",)
 
 # `kind` matches a regex against `<kind> rule`, so anchor it: `oci_push` must not find a rule

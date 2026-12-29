@@ -37,6 +37,7 @@ class Ware(NamedTuple):
     publishing_target: str
 
 
+# TEND(ware-expand): add an entry for each new ware.
 WARES: Final[tuple[Ware, ...]] = (
     Ware(
         name="meta/devcontainer_base",

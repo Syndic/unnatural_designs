@@ -17,6 +17,7 @@ from meta.scripts.path_classification.common_file_pattern_set import COMMON
 from meta.scripts.releases.ware_registry import Ware
 
 # Each ware's own patterns, by the name its registration gives.
+# TEND(ware-expand): add an entry for each new ware, importing its `source_file_pattern_set`.
 _OWN: dict[str, tuple[str, ...]] = {
     "devcontainer_base": devcontainer_base.SOURCES,
 }
