@@ -253,6 +253,11 @@ class TestTheRealRegistry(unittest.TestCase):
                         path = theirs.__name__.replace(".", "/") + ".py"
                         self.assertFalse(matches(path, module.SOURCES))
 
+    def test_every_set_is_some_registered_wares(self):
+        # Own patterns joined in `sources.py` that no ware names count toward nothing, and no
+        # check reads them, so nothing else would say so.
+        self.assertEqual(set(SOURCE_SETS), {ware.source_set for ware in WARES})
+
     def test_every_wares_set_holds_the_common_set(self):
         for name, patterns in SOURCE_SETS.items():
             with self.subTest(source_set=name):
