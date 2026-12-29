@@ -42,6 +42,22 @@ py_test(
     ],
 )
 
+py_test(
+    name = "test_regenerate_derived_files_action",
+    size = "small",
+    srcs = ["test_regenerate_derived_files_action.py"],
+    data = ["//:composite_actions"],
+    main = "test_regenerate_derived_files_action.py",
+    deps = [
+        # Run by the action's steps, not imported.
+        ":go_derived_files_lib",
+        "//meta/scripts/common:runfiles_root_lib",
+        "//meta/scripts/common:workflows_lib",
+        "//meta/scripts/path_classification:classify_changed_paths_lib",
+        requirement("pyyaml"),
+    ],
+)
+
 py_library(
     name = "sync_base_image_pin_lib",
     srcs = ["sync_base_image_pin.py"],

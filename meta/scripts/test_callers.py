@@ -318,11 +318,7 @@ class ThisRepoTest(unittest.TestCase):
                     self.assertIsNone(unresolved(module, RUNFILES_ROOT))
 
     def test_each_source_yields_a_caller(self):
-        # Composite actions are exempt: none calls a script today. Their mentions are still held
-        # to a recognised shape above.
         for source, found in self.sources.items():
-            if source == "composite actions":
-                continue
             with self.subTest(source=source):
                 self.assertTrue(found.callers, f"no caller read out of {source}; parsing broke")
 

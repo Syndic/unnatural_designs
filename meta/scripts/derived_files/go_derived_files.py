@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """Enumerate the Go workspace's tidy targets and the derived files a tidy/sync can rewrite.
 
-Used by renovate-derived-files.yml after Renovate bumps a go.mod: the workflow runs
-`go mod tidy` in each module (``--what modules``) and hands the commit step the files
-`go mod tidy` + `go work sync` may have rewritten (``--what files``). Both lists derive from
+Used by the regenerate-derived-files action: it runs `go mod tidy` in each module
+(``--what modules``) when a go.mod or go.work changed, and reports which of the files
+`go mod tidy` + `go work sync` may have rewritten (``--what files``) moved. Both lists derive from
 go.work's `use` directives (registered_modules) — the same source check_go_work.py holds
 authoritative — so a module added to the workspace is picked up here without a second edit.
 
 go.sum and go.work.sum are DERIVED (Renovate's `go get` leaves them stale and Renovate runs
-neither tidy nor sync here — see the workflow's Go step). go.mod is in the commit list too
-because `go mod tidy` can prune the indirect block that `go get` left behind.
+neither tidy nor sync here). go.mod is in the file list too because `go mod tidy` can prune the
+indirect block that `go get` left behind.
 
 Usage:
   python3 -m meta.scripts.derived_files.go_derived_files --what {modules,files}

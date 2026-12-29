@@ -39,10 +39,12 @@ only CI reads counts toward no ware.
 
 `classify_changed_paths.py` and
 [`derived_files/base_image_pin_hook.py`](../derived_files/base_image_pin_hook.py) are its consumers.
-The first turns a three-dot diff into `name=true|false` step outputs for `devcontainer.yml`,
-`renovate-derived-files.yml` and `commit-file-via-app-selftest.yml`; the second is the
+The first turns changed paths into `name=true|false` step outputs: a three-dot diff for
+`devcontainer.yml` and `commit-file-via-app-selftest.yml`, and a list on stdin for the
+[`regenerate-derived-files`](../../../.github/actions/regenerate-derived-files/action.yml) action,
+whose caller may not have committed its changes. The second is the
 `base-image-pin` pre-commit entry, which exists because pre-commit's `files:` cannot read a shared
 definition — so the hook takes no filter, gates on the shared set itself, and does nothing on a
 commit touching none of it. `test_classify_changed_paths_callers.py` holds every `--emit` those
-workflows pass to the first against the sets, and every read of that step's outputs against what it
+callers pass to the first against the sets, and every read of that step's outputs against what it
 emitted, finding the callers by glob, so a new one is covered with no edit.

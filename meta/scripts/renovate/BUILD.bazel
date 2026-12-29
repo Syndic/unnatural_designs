@@ -55,3 +55,28 @@ py_test(
     main = "test_renovate_lock_maintenance.py",
     deps = ["//meta/scripts/common:runfiles_root_lib"],
 )
+
+py_library(
+    name = "custom_managers_lib",
+    srcs = ["custom_managers.py"],
+    visibility = [
+        "//.devcontainer:__pkg__",
+        "//meta/scripts:__subpackages__",
+    ],
+)
+
+py_test(
+    name = "test_custom_managers",
+    size = "small",
+    srcs = ["test_custom_managers.py"],
+    data = [
+        "//:composite_actions",
+        "//:renovate.json",
+    ],
+    main = "test_custom_managers.py",
+    deps = [
+        ":custom_managers_lib",
+        "//meta/scripts/common:runfiles_root_lib",
+        "//meta/scripts/common:workflows_lib",
+    ],
+)
