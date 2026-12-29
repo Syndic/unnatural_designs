@@ -1,12 +1,17 @@
 """Tests for classify_changed_paths.py.
 
 Scoped to the script: the pure functions (is_branch_creation, listed_paths, select, classify,
-format_outputs, invocations, emitted_sets) carry all the non-I/O logic. The git diff and
-$GITHUB_OUTPUT wiring is exercised end-to-end by the caller workflows on real PRs, and reading stdin
-by `//meta/scripts/derived_files:test_regenerate_derived_files_action`.
+format_outputs, invocations, emitted_sets) carry all the non-I/O logic, and TestMain covers which
+source the paths come from. git is stubbed there; the caller workflows run the real diff on PRs.
 """
 
+import io
+import subprocess
+import tempfile
 import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+from unittest import mock
 
 from meta.scripts.path_classification import classify_changed_paths
 from meta.scripts.path_classification.classify_changed_paths import (
@@ -17,6 +22,7 @@ from meta.scripts.path_classification.classify_changed_paths import (
     invocations,
     is_branch_creation,
     listed_paths,
+    main,
     select,
 )
 from meta.scripts.path_classification.path_classification_pattern_sets import SETS
@@ -195,6 +201,40 @@ class TestEmittedSets(unittest.TestCase):
         ):
             with self.subTest(argv=argv), self.assertRaises(SystemExit):
                 emitted_sets(argv)
+
+
+class TestMain(unittest.TestCase):
+    """Where the paths come from, and that what they classify as reaches $GITHUB_OUTPUT."""
+
+    def emitted(self, *argv: str, stdin: str = "", diff: str = "") -> str:
+        """What `main` writes for `--emit python --emit go`. `self.git` is the stub git's calls."""
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "output"
+            with (
+                mock.patch.dict("os.environ", {"GITHUB_OUTPUT": str(output)}),
+                mock.patch("sys.stdin", io.StringIO(stdin)),
+                mock.patch.object(
+                    subprocess, "run", return_value=mock.Mock(stdout=diff)
+                ) as self.git,
+                redirect_stdout(io.StringIO()),
+            ):
+                self.assertEqual(main([*argv, "--emit", "python", "--emit", "go"]), 0)
+            return output.read_text(encoding="utf-8")
+
+    def test_paths_on_stdin_are_classified_without_asking_git(self):
+        emitted = self.emitted("--paths-from-stdin", stdin="README.md\n\npyproject.toml\n")
+        self.assertEqual(emitted, "python=true\ngo=false\n")
+        self.git.assert_not_called()
+
+    def test_a_base_is_diffed_from_the_merge_base(self):
+        # Three dots: with two, whatever landed on the base since the branch was cut counts too.
+        emitted = self.emitted("--base", "origin/main", stdin="pyproject.toml\n", diff="go.work\n")
+        self.assertEqual(emitted, "python=false\ngo=true\n")
+        self.assertIn("origin/main...HEAD", self.git.call_args.args[0])
+
+    def test_a_new_branch_counts_as_changing_everything(self):
+        self.assertEqual(self.emitted("--base", "0" * 40), "python=true\ngo=true\n")
+        self.git.assert_not_called()
 
 
 if __name__ == "__main__":
