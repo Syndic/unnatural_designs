@@ -35,7 +35,7 @@ import unittest
 
 import yaml
 from meta.scripts.common.runfiles_root import RUNFILES_ROOT
-from meta.scripts.common.workflows import job_condition, job_needs
+from meta.scripts.common.workflows import NOT_SUCCESS, job_condition, job_needs
 from meta.scripts.path_classification.classify_changed_paths import emitted_sets, invocations
 
 _WORKFLOW = RUNFILES_ROOT / ".github/workflows/devcontainer.yml"
@@ -51,10 +51,6 @@ _GATE_RE = re.compile(r"needs\.changes\.outputs\.(\w+)")
 # //meta/scripts/derived_files:test_devcontainer_base_choice's.
 _NOT_CLASSIFIED = frozenset({"pin"})
 _STEP_OUTPUT_RE = re.compile(r"^\$\{\{\s*steps\.(\w+)\.outputs\.(\w+)\s*\}\}$")
-
-# Every result a `needs:` job can report other than success. `skipped` is the one that matters:
-# it is what a failed dependency and a false `if:` both produce, and what GitHub counts as a pass.
-_NOT_SUCCESS = ("failure", "cancelled", "skipped")
 
 
 def classify_step() -> dict:
@@ -169,7 +165,7 @@ class BuildAndSmokeTestGuardTest(unittest.TestCase):
         self.assertEqual(done.returncode, 0, f"{done.stdout}{done.stderr}".strip())
 
     def test_the_guard_fails_anything_else(self):
-        for result in _NOT_SUCCESS:
+        for result in NOT_SUCCESS:
             with self.subTest(changes=result):
                 done = run_guard("build-and-smoke-test", _GUARD_STEP, {"changes": result})
                 self.assertNotEqual(

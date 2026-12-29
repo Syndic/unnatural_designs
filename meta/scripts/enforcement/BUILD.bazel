@@ -50,6 +50,26 @@ py_test(
     ],
 )
 
+# What ci.yml's `build-and-test-all` asks the jobs API about an abandoned darwin job.
+py_library(
+    name = "runner_never_assigned_lib",
+    srcs = ["runner_never_assigned.py"],
+)
+
+py_binary(
+    name = "runner_never_assigned",
+    srcs = ["runner_never_assigned.py"],
+    main = "runner_never_assigned.py",
+)
+
+py_test(
+    name = "test_runner_never_assigned",
+    size = "small",
+    srcs = ["test_runner_never_assigned.py"],
+    main = "test_runner_never_assigned.py",
+    deps = [":runner_never_assigned_lib"],
+)
+
 # `//:workflows` rather than a list of files, and the glob is load-bearing: this is the guard that
 # fails a job nobody classified, so a workflow it cannot see is one whose jobs it clears silently.
 # A curated `data` list would go stale exactly when a new workflow arrives, which is the moment the
@@ -65,6 +85,8 @@ py_test(
     main = "test_ci_enforcement_manifest.py",
     deps = [
         ":ci_enforcement_manifest_lib",
+        # Run by ci.yml's fan-in shell under test, not imported; this puts it in runfiles.
+        ":runner_never_assigned_lib",
         "//meta/scripts/common:runfiles_root_lib",
         "//meta/scripts/common:workflows_lib",
         requirement("pyyaml"),

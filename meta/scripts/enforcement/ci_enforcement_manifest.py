@@ -242,9 +242,9 @@ class FanInExemption(NamedTuple):
 
 # Every fan-in on a required path must fail on any result that is not `success` — including
 # `skipped`, which is what GitHub reports for a job removed from the run and what branch protection
-# counts as a pass. One exemption exists. It lives here as data rather than inside whichever test
-# was written first, so the generalised strictness check can see it and so a second one cannot be
-# added without appearing in this file.
+# counts as a pass. The exemptions live here as data rather than inside whichever test was written
+# first, so the generalised strictness check can see them and so another cannot be added without
+# appearing in this file.
 FAN_IN_EXEMPTIONS: Final = (
     FanInExemption(
         fan_in="base-image-all",
@@ -255,6 +255,20 @@ FAN_IN_EXEMPTIONS: Final = (
             "is the ordinary no-op path rather than rows left unrun. The fan-in stays strict about "
             "`changes` itself, since a gate that did not run is not a gate that said no — which "
             "is why the exemption names one upstream job and not the whole fan-in."
+        ),
+    ),
+    # FIXME (Issue #455): temporary; that issue says when to remove it.
+    FanInExemption(
+        fan_in="build-and-test-all",
+        upstream="build-and-test-darwin",
+        accepted="abandoned",
+        reason=(
+            "Temporary, while GitHub is short of macOS arm64 runners. `abandoned` is what "
+            "`needs.<job>.result` says when GitHub gives up on placing a job, about 15 minutes "
+            "in, with nothing wrong in the tree. Accepted only when the jobs API also shows that "
+            "no runner was assigned, since a job that started and lost its runner may report the "
+            "same. What it gives up: a PR can merge without darwin having been tested, and the "
+            "run on the push to `main` can be abandoned too. The fan-in warns when it accepts one."
         ),
     ),
 )

@@ -33,14 +33,19 @@ Scope is every workflow with `pull_request` in `on:`, discovered by glob. Jobs e
 
 from __future__ import annotations
 
+import json
+import os
 import re
 import subprocess
+import sys
+import tempfile
 import unittest
+from pathlib import Path
 from typing import NamedTuple
 
 import yaml
 from meta.scripts.common.runfiles_root import RUNFILES_ROOT
-from meta.scripts.common.workflows import job_condition, job_needs
+from meta.scripts.common.workflows import NOT_SUCCESS, job_condition, job_needs
 from meta.scripts.enforcement.ci_enforcement_manifest import (
     FAN_IN_EXEMPTIONS,
     NOT_REQUIRED,
@@ -58,10 +63,6 @@ _WORKFLOW_DIR = RUNFILES_ROOT / ".github" / "workflows"
 _README = RUNFILES_ROOT / "README.md"
 
 _PULL_REQUEST = "pull_request"
-
-# Every result a `needs:` job can report other than success. `skipped` is the one that matters: it
-# is what a failed dependency and a false `if:` both leave behind, and what GitHub counts as a pass.
-_NOT_SUCCESS = ("failure", "cancelled", "skipped")
 
 # The two conditions that run whatever happened upstream. A required job may carry one of these
 # and nothing else: GitHub reports a job skipped by a false `if:` as `skipped`, and branch
@@ -242,13 +243,84 @@ def matrix_rows(job: Job) -> int:
     return len(included)
 
 
-def run_fan_in(job: Job, results: dict[str, str]) -> subprocess.CompletedProcess:
+class JobsApi(NamedTuple):
+    """What the stubbed `gh` answers a fan-in that lists its own run attempt's jobs."""
+
+    body: str
+    exit_code: int = 0
+
+
+def jobs_api(*jobs: dict) -> JobsApi:
+    return JobsApi(json.dumps({"total_count": len(jobs), "jobs": jobs}))
+
+
+def never_assigned(check: str) -> dict:
+    """The jobs API's entry for a job GitHub gave up on placing."""
+    return {
+        "name": check,
+        "status": "completed",
+        "conclusion": "cancelled",
+        "runner_id": 0,
+        "runner_name": "",
+        "steps": [],
+    }
+
+
+def row_checks(job: Job) -> list[str]:
+    """The check name each `include:` row of a matrix job reports under."""
+    checks = []
+    for row in job.body["strategy"]["matrix"].get(_INCLUDE, []):
+        check = job.check
+        for name, value in row.items():
+            check = check.replace("${{ matrix." + name + " }}", value)
+        checks.append(check)
+    return checks
+
+
+def nothing_was_assigned(job: Job) -> JobsApi:
+    """The most favourable answer a fan-in can get: none of its rows ever had a runner."""
+    upstreams = [_BY_ID[(job.workflow, needed)] for needed in job.needs]
+    return jobs_api(
+        *(
+            never_assigned(check)
+            for upstream in upstreams
+            if upstream.is_matrix
+            for check in row_checks(upstream)
+        )
+    )
+
+
+# The run a fan-in under test believes it is in, and the only listing the stub answers for: asking
+# about another attempt is a failed lookup.
+_RUN_ENV = {
+    "GITHUB_REPOSITORY": "owner/repo",
+    "GITHUB_RUN_ID": "11",
+    "GITHUB_RUN_ATTEMPT": "2",
+}
+_GH_STUB = """\
+#!/bin/bash
+case "$*" in
+  "api repos/owner/repo/actions/runs/11/attempts/2/jobs?"*) ;;
+  *) echo "unexpected: gh $*" >&2; exit 64 ;;
+esac
+cat "$(dirname "$0")/response"
+exit {exit_code}
+"""
+
+
+def run_fan_in(
+    job: Job, results: dict[str, str], api: JobsApi | None = None
+) -> subprocess.CompletedProcess:
     """Run a fan-in's real shell with each `needs.<job>.result` replaced by a given outcome.
 
     Executed rather than pattern-matched: asserting on the spelling would fail an idiom that behaves
     identically and pass one that does not. The tree holds two idioms — `if` fan-ins and
     `base-image-all`'s `case` — and neither is privileged here.
+
+    `gh` is a stub answering with `api`, by default `nothing_was_assigned`, so a refusal seen under
+    the default is the shell's own and not a failed lookup's.
     """
+    api = api or nothing_was_assigned(job)
     scripts = [step["run"] for step in job.body.get("steps", []) if "run" in step]
     if len(scripts) != 1:
         raise AssertionError(f"{job} has {len(scripts)} `run:` steps; which one is the fan-in?")
@@ -263,7 +335,23 @@ def run_fan_in(job: Job, results: dict[str, str]) -> subprocess.CompletedProcess
         if expression not in script:
             raise AssertionError(f"{job} does not read {expression}")
         script = script.replace(expression, result)
-    return subprocess.run(["bash", "-c", script], capture_output=True, text=True)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        stubs = Path(tmp)
+        (stubs / "response").write_text(api.body, encoding="utf-8")
+        # This interpreter, so the script a fan-in runs gets the language level it is written for.
+        for name, text in (
+            ("gh", _GH_STUB.format(exit_code=api.exit_code)),
+            ("python3", f'#!/bin/bash\nexec "{sys.executable}" "$@"\n'),
+        ):
+            (stubs / name).write_text(text, encoding="utf-8")
+            (stubs / name).chmod(0o755)
+        env = {**os.environ, **_RUN_ENV, "PATH": f"{tmp}:{os.environ['PATH']}"}
+        # Would keep the working directory off `sys.path`, which `python3 -m meta.scripts...` needs.
+        env.pop("PYTHONSAFEPATH", None)
+        return subprocess.run(
+            ["bash", "-c", script], capture_output=True, text=True, cwd=RUNFILES_ROOT, env=env
+        )
 
 
 def branch_filter_problem(filters: dict) -> str | None:
@@ -604,7 +692,7 @@ class FanInStrictnessTest(unittest.TestCase):
     def test_a_fan_in_refuses_every_result_it_has_no_exemption_for(self):
         for job in blocking_fan_ins():
             for upstream in job.needs:
-                for result in _NOT_SUCCESS:
+                for result in NOT_SUCCESS:
                     results = dict.fromkeys(job.needs, "success")
                     results[upstream] = result
                     exemption = exemption_for(job, upstream, result)
@@ -640,7 +728,7 @@ class FanInStrictnessTest(unittest.TestCase):
             for upstream in job.needs:
                 if upstream == exemption.upstream:
                     continue
-                for result in _NOT_SUCCESS:
+                for result in NOT_SUCCESS:
                     if exemption_for(job, upstream, result) is not None:
                         continue
                     results = dict.fromkeys(job.needs, "success")
@@ -655,6 +743,70 @@ class FanInStrictnessTest(unittest.TestCase):
                             f"`{exemption.upstream}` reports `{exemption.accepted}`, so the "
                             "exemption waives more than the one edge it names",
                         )
+
+
+class AbandonedDarwinTest(unittest.TestCase):
+    """The condition on `build-and-test-all`'s exemption, which the manifest states only in prose.
+
+    The strictness tests above run it with the lookup's most favourable answer. These vary the
+    answer. What counts as evidence, field by field, is `test_runner_never_assigned.py`'s.
+    """
+
+    def setUp(self):
+        self.fan_in = _BY_ID[("ci.yml", "build-and-test-all")]
+        self.darwin = _BY_ID[("ci.yml", "build-and-test-darwin")]
+        self.results = {
+            "build-and-test-per-target": "success",
+            "build-and-test-darwin": "abandoned",
+        }
+        (self.check,) = row_checks(self.darwin)
+
+    def test_only_darwin_is_exempt(self):
+        """A second row would be excused along with it, since a matrix has one result."""
+        self.assertEqual(self.check, "Build and test (darwin_arm64)")
+
+    def test_a_job_never_assigned_a_runner_passes_with_a_warning(self):
+        done = run_fan_in(self.fan_in, self.results, jobs_api(never_assigned(self.check)))
+        self.assertEqual(done.returncode, 0, f"{done.stdout}{done.stderr}".strip())
+        self.assertIn("::warning::", done.stdout)
+
+    def test_a_darwin_that_ran_draws_no_warning(self):
+        done = run_fan_in(self.fan_in, dict.fromkeys(self.fan_in.needs, "success"))
+        self.assertNotIn("::warning::", done.stdout)
+
+    def test_anything_else_the_lookup_says_fails(self):
+        unplaced = never_assigned(self.check)
+        started = {**unplaced, "runner_id": 7, "runner_name": "GitHub Actions 7"}
+        for label, api in {
+            "a runner was assigned": jobs_api(started),
+            "no darwin job": jobs_api(never_assigned("Build and test (linux_arm64)")),
+            "two darwin jobs": jobs_api(unplaced, unplaced),
+            "not JSON": JobsApi("<html>"),
+            "no response": JobsApi(""),
+            # `gh` prints an error's body too, so its exit code has to count whatever it printed.
+            "the request failed": jobs_api(unplaced)._replace(exit_code=1),
+        }.items():
+            with self.subTest(label):
+                done = run_fan_in(self.fan_in, self.results, api)
+                self.assertNotEqual(done.returncode, 0, done.stdout)
+                self.assertNotIn("::warning::", done.stdout)
+
+    def test_the_lookup_has_what_the_shell_assumes(self):
+        """Without any of these the lookup fails, and only on the day a runner is missing."""
+        self.assertEqual(
+            self.fan_in.body.get("permissions"), {"contents": "read", "actions": "read"}
+        )
+        *setup, verify = self.fan_in.body["steps"]
+        self.assertEqual(verify["env"], {"GH_TOKEN": "${{ github.token }}"})
+        self.assertEqual(
+            [step["uses"].partition("@")[0] for step in setup],
+            ["actions/checkout", "actions/setup-python"],
+        )
+        for step in setup:
+            with self.subTest(step=step["uses"]):
+                self.assertEqual(
+                    job_condition(step), "needs.build-and-test-darwin.result == 'abandoned'"
+                )
 
 
 class ExemptionTest(unittest.TestCase):

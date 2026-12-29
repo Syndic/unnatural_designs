@@ -26,7 +26,7 @@ presence is itself unknown.
 
 import re
 from pathlib import Path
-from typing import NamedTuple
+from typing import Final, NamedTuple
 
 import yaml
 
@@ -423,6 +423,12 @@ def step_containers(yaml_file: Path) -> list[StepContainer]:
         found.append(StepContainer("runs", runs["steps"] or [], loaded))
     return found
 
+
+# Every result `needs.<job>.result` can report other than success. `skipped` is the one that
+# matters: it is what a failed dependency and a false `if:` both leave behind, and what GitHub
+# counts as a pass. `abandoned` is missing from GitHub's docs: it is a job GitHub gave up on, for
+# one because no runner came free.
+NOT_SUCCESS: Final = ("failure", "cancelled", "skipped", "abandoned")
 
 # The `${{ }}` wrapper is optional on `if:` and carries no meaning, so it is normalised away before
 # a condition is compared.

@@ -169,6 +169,10 @@ check.
   fan-in at all — the state `golangci-lint` was in, which is what blocked requiring it. It is the
   one home for that shape: a per-workflow test earns a place beside it only for what it cannot see,
   and says so in its docstring.
+- **A fan-in refuses every result but `success`, bar what `FAN_IN_EXEMPTIONS` in
+  `ci_enforcement_manifest.py` records**, one upstream job and one result at a time. An exemption
+  covers every row of the matrix job it names, so a row that needs one of its own gets its own
+  matrix job. That is why `build-and-test-darwin` is separate, while its exemption lasts (#455).
 - **`meta/scripts/enforcement/ci_enforcement_manifest.py` records the list**, and
   `//meta/scripts/enforcement:test_ci_enforcement_manifest` fails when it finds a job that is in
   neither of its two lists — so a job added here cannot go un-enforced silently. Two axes cross in
