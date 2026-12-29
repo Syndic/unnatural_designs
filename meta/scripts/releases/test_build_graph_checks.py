@@ -84,9 +84,10 @@ class TestSourceCoverageCheck(unittest.TestCase):
             "@@rules_pkg+//pkg:tar.bzl",
             "@devcontainers_base_debian_linux_amd64//:blobs/sha256/abc",
         ):
-            with self.subTest(label=label), self.assertRaises(SystemExit) as raised:
-                self.findings(label)
-            self.assertIn(label, str(raised.exception))
+            with self.subTest(label=label):
+                with self.assertRaises(SystemExit) as raised:
+                    self.findings(label)
+                self.assertIn(label, str(raised.exception))
 
     def test_an_input_reported_twice_is_one_finding(self):
         self.assertEqual(len(self.findings("//libs/shared:a.sh", "//libs/shared:a.sh")), 1)
