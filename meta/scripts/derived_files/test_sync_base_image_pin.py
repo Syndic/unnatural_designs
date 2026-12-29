@@ -78,7 +78,7 @@ class TestReplacePin(unittest.TestCase):
 
     def test_leaves_everything_else_byte_identical(self):
         # The alias, the tag, the ARG above it and the consuming FROM below are all load-bearing
-        # (see "Consuming the image" in meta/devcontainer-base/README.md); this rewrite must not
+        # (see "Consuming the image" in meta/devcontainer_base/README.md); this rewrite must not
         # be the thing that disturbs them.
         self.assertEqual(
             replace_pin(_DOCKERFILE, _NEW).replace(_NEW, _OLD),

@@ -1,6 +1,6 @@
 """Asserts the Dockerfile pins the base image this tree actually builds.
 
-The pin is derived, not depended on: the digest is a pure function of `meta/devcontainer-base/`
+The pin is derived, not depended on: the digest is a pure function of `meta/devcontainer_base/`
 plus the upstream base in `MODULE.bazel`, so a change to either restales it in the same commit.
 The `base-image-pin` pre-commit hook rewrites it, exactly as `bazel mod tidy` does for
 `MODULE.bazel.lock`. This is the backstop under that hook: hooks don't run for `--no-verify`, a
@@ -21,7 +21,7 @@ from meta.scripts.derived_files.sync_base_image_pin import index_digest, pinned_
 
 _HERE = RUNFILES_ROOT / ".devcontainer"
 _DOCKERFILE = _HERE / "Dockerfile"
-_LAYOUT_INDEX = RUNFILES_ROOT / "meta" / "devcontainer-base" / "image" / "index.json"
+_LAYOUT_INDEX = RUNFILES_ROOT / "meta" / "devcontainer_base" / "image" / "index.json"
 
 
 class TestBaseImagePinIsFresh(unittest.TestCase):
@@ -32,7 +32,7 @@ class TestBaseImagePinIsFresh(unittest.TestCase):
             current,
             built,
             "The devcontainer's base-image pin is stale. Run:\n"
-            "  bazel build //meta/devcontainer-base:image && "
+            "  bazel build //meta/devcontainer_base:image && "
             "python3 -m meta.scripts.derived_files.sync_base_image_pin\n"
             "and commit .devcontainer/Dockerfile. The digest is reproducible, so this is the "
             "one a merge will publish.",

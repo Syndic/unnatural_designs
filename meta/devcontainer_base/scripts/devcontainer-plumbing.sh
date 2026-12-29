@@ -52,7 +52,7 @@ if [ -z "$lib" ]; then
   echo "devcontainer-plumbing: cannot locate host-state-bridge.sh" >&2
   exit 1
 fi
-# shellcheck source=meta/devcontainer-base/scripts/host-state-bridge.sh
+# shellcheck source=meta/devcontainer_base/scripts/host-state-bridge.sh
 . "$lib"
 
 workspace="${PLUMBING_WORKSPACE:-$PWD}"

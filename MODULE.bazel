@@ -101,7 +101,7 @@ use_repo(pip, "unnatural_designs_pypi")
 # brings this back in.
 
 # ── Container images ──────────────────────────────────────────────────────────────────────────────
-# The shared devcontainer base image (//meta/devcontainer-base) is assembled here rather than by a
+# The shared devcontainer base image (//meta/devcontainer_base) is assembled here rather than by a
 # Dockerfile so it rides `bazel build //...` like everything else — one command, exercised locally
 # and in CI. rules_oci only *assembles* layers; it cannot execute a RUN step, which turns the
 # image's deliberately RUN-free shape into a property of the toolchain instead of a convention

@@ -50,7 +50,7 @@ rebuilds: `ud-cache` (`~/.cache` — Bazel, bazelisk, `go build`, uv, pre-commit
 `ud-go-pkg-cache` (`$GOPATH/pkg` — the Go module and checksum-db caches, i.e. `/go/pkg`).
 
 **Base image**: all of that is layered on top of
-[`meta/devcontainer-base/`](meta/devcontainer-base/README.md)'s published image, which this repo
+[`meta/devcontainer_base/`](meta/devcontainer_base/README.md)'s published image, which this repo
 builds and shares with [Syndic/.dotfiles](https://github.com/Syndic/.dotfiles). It carries the
 container-side git/host plumbing (worktree resolution, host timezone, shared-index config). The
 Dockerfile pins it by digest, and that pin is a *derived file*: the digest is reproducible from

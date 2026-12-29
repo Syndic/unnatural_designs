@@ -11,7 +11,7 @@ set -euo pipefail
 #
 # The command ships in the base image this Dockerfile FROMs. The env vars are passed
 # explicitly because it lives outside the workspace and so can't derive them from its own
-# location — see meta/devcontainer-base/README.md.
+# location — see meta/devcontainer_base/README.md.
 _dc_here="$(cd "$(dirname "$0")" && pwd)"
 PLUMBING_WORKSPACE="$(cd "$_dc_here/.." && pwd)" \
   PLUMBING_DIR="$_dc_here/.git-plumbing" \

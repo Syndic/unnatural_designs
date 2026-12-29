@@ -11,7 +11,7 @@ indirection buys.
 ### The steps only — rejected
 
 Under this reading the image publishes behaviour, and each consumer presents host state however it
-likes. It is what `meta/devcontainer-base/README.md` implied by saying the stub "does not constrain
+likes. It is what `meta/devcontainer_base/README.md` implied by saying the stub "does not constrain
 where the host keeps anything".
 
 The code never matched it. `plumbing_apply_git_common` reads `$PLUMBING_DIR/host-git-common-path`

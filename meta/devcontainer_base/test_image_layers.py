@@ -19,7 +19,7 @@ from pathlib import Path
 
 from meta.scripts.common.runfiles_root import RUNFILES_ROOT
 
-_HERE = RUNFILES_ROOT / "meta" / "devcontainer-base"
+_HERE = RUNFILES_ROOT / "meta" / "devcontainer_base"
 _DISPATCHER_TAR = _HERE / "dispatcher_layer.tar"
 _SCRIPTS_TAR = _HERE / "scripts_layer.tar"
 

@@ -2,7 +2,7 @@
 
 Holds host state that `../initialize.sh` reads on every `devcontainer up`, for
 the shared plumbing to apply inside the container (it ships in the base image
-the Dockerfile `FROM`s; its source is `meta/devcontainer-base/`).
+the Dockerfile `FROM`s; its source is `meta/devcontainer_base/`).
 The files are gitignored and rewritten on every `up`; this README is what keeps
 the directory in git.
 
@@ -11,7 +11,7 @@ the directory in git.
   host-absolute path inside the container as a symlink to `/host-git-common`,
   so a worktree's `.git` file resolves natively. Empty when the workspace
   isn't a git checkout, which makes the step a no-op. See "What the plumbing
-  solves" in `meta/devcontainer-base/README.md` for the why.
+  solves" in `meta/devcontainer_base/README.md` for the why.
 - `host-timezone` — IANA zone name (e.g. `America/Los_Angeles`) of the host's
   timezone. The shared plumbing points `/etc/localtime` at it so container
   timestamps match the host. Empty is fine — the container keeps its default.
@@ -19,7 +19,7 @@ the directory in git.
   installs it into the container at `postStart`, and only when `~/.gitconfig` is
   empty (i.e. the `devcontainer` CLI path; VS Code's Dev Containers extension
   copies it for itself). See "Signed commits under the devcontainer CLI" in
-  `meta/devcontainer-base/README.md`.
+  `meta/devcontainer_base/README.md`.
 
 The host's known_hosts and allowed_signers are *not* snapshotted here.
 `initialize.sh` instead drops sibling symlinks — `../.host-known-hosts` and
@@ -27,4 +27,4 @@ The host's known_hosts and allowed_signers are *not* snapshotted here.
 `devcontainer.json` binds those. `empty-allowed-signers` is the fallback target
 for the second one when `gpg.ssh.allowedSignersFile` is unset or unreadable, so
 the bind never dangles. See "Signed commits under the devcontainer CLI" in
-`meta/devcontainer-base/README.md`.
+`meta/devcontainer_base/README.md`.

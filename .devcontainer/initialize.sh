@@ -9,7 +9,7 @@ set -euo pipefail
 #
 # Everything it writes is gitignored and regenerated every `up`, so the values can
 # never go stale and concurrent worktrees don't collide. Full rationale lives in
-# "What the plumbing solves" in meta/devcontainer-base/README.md.
+# "What the plumbing solves" in meta/devcontainer_base/README.md.
 #
 # The `initialize_*` functions take everything they act on as arguments, so test_initialize.py
 # can source this file and exercise them on values and paths of its own, never the host's.

@@ -226,7 +226,7 @@ jobs:
   # shellcheck: the enforcing half. The editor surfaces the same findings inline on save
   # (timonwong.shellcheck, configured in .vscode/settings.json), but nothing blocks a commit on
   # them, so this job is where shell lint is actually gated. Scoped to *.sh, which today means
-  # .devcontainer/'s host stub and lifecycle hooks plus meta/devcontainer-base/scripts/ —
+  # .devcontainer/'s host stub and lifecycle hooks plus meta/devcontainer_base/scripts/ —
   # privileged writes against /etc and host-absolute paths, where `set -e` foot-guns (errexit
   # suspension inside `||` callees, most recently) are worth catching mechanically rather than
   # in review — and the install script behind .github/actions/install-pinned-release-binary/.

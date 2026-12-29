@@ -91,8 +91,8 @@ jobs:
           esac
 
   # ── Shared base image ───────────────────────────────────────────────────────────────
-  # meta/devcontainer-base/ is published for other Syndic repos to FROM. Bazel assembles it and
-  # unit-tests its layer layout without a daemon (//meta/devcontainer-base:test_image_layers,
+  # meta/devcontainer_base/ is published for other Syndic repos to FROM. Bazel assembles it and
+  # unit-tests its layer layout without a daemon (//meta/devcontainer_base:test_image_layers,
   # in the Build and test job), so what is left here is the part Bazel deliberately does not
   # do: put the image in a daemon and run it.
   #
@@ -127,12 +127,12 @@ jobs:
       # blobs as runfiles — the part `:load` (one architecture) does not cover — and needs no
       # registry credentials, so the PR path can carry it.
       - name: Stage the push runfiles
-        run: bazel build --config=ci --config=${{ matrix.platform }} //meta/devcontainer-base:push
+        run: bazel build --config=ci --config=${{ matrix.platform }} //meta/devcontainer_base:push
 
       # `--config=<platform>` rather than letting the `select()` fall out of host detection:
       # it makes the resolved architecture explicit and mirrors ci.yml's matrix pairing.
       - name: Load the shared base image into Docker
-        run: bazel run --config=ci --config=${{ matrix.platform }} //meta/devcontainer-base:load
+        run: bazel run --config=ci --config=${{ matrix.platform }} //meta/devcontainer_base:load
 
       - name: Smoke test the base image
         run: |
@@ -250,7 +250,7 @@ jobs:
       # are reused across runs instead of rebuilt cold every time. The ref must be lowercase
       # (GHCR rejects uppercase), and ${{ github.repository }} carries the org's casing.
       # Only the consumer build needs a ref computed here; the base image's own repository is
-      # declared on the `oci_push` target in meta/devcontainer-base/BUILD.bazel.
+      # declared on the `oci_push` target in meta/devcontainer_base/BUILD.bazel.
       - id: img
         if: needs.changes.outputs.changed == 'true' || needs.changes.outputs.pin == 'unpublished'
         run: echo "ref=ghcr.io/$(echo '${{ github.repository }}' | tr '[:upper:]' '[:lower:]')-devcontainer" >> "$GITHUB_OUTPUT"
@@ -285,7 +285,7 @@ jobs:
       - if: needs.changes.outputs.pin != 'published'
         name: Load the shared base image into Docker
         run: |
-          bazel run --config=ci --config=linux_x86_64 //meta/devcontainer-base:load
+          bazel run --config=ci --config=linux_x86_64 //meta/devcontainer_base:load
           rm -f .bazelrc.user
 
       # devcontainers/ci builds with the full feature set (so feature bumps are exercised,
@@ -293,7 +293,7 @@ jobs:
       # cacheFrom reuses the previously-built layers; push: filter seeds the cache on pushes
       # to main only (PRs build against the cache but don't publish). A main push built against
       # `devcontainer-base:ci` seeds a cache the next pinned builds miss; see "Consuming the
-      # image" in meta/devcontainer-base/README.md.
+      # image" in meta/devcontainer_base/README.md.
       - if: needs.changes.outputs.changed == 'true' || needs.changes.outputs.pin == 'unpublished'
         uses: devcontainers/ci@513af61f4de4f75d37e4438f184ba4358f0fc1ca # v0.3.1900000450
         env:
@@ -311,7 +311,7 @@ jobs:
           # `go version` confirms the `go` feature landed the toolchain on PATH;
           # `python3 --version` confirms the Dockerfile's uv-installed interpreter did.
           # The agent-tool block is annotated inline; everything after it pins the
-          # host-plumbing mechanism — see meta/devcontainer-base/README.md.
+          # host-plumbing mechanism — see meta/devcontainer_base/README.md.
           runCmd: |
             set -euo pipefail
             bazel --version
@@ -484,7 +484,7 @@ jobs:
 
       - run: |
           set -euo pipefail
-          bazel run --config=ci //meta/devcontainer-base:push -- \
+          bazel run --config=ci //meta/devcontainer_base:push -- \
             --tag latest --tag "sha-${GITHUB_SHA}"
 
       # The one loose end neither the pre-commit hook nor renovate-derived-files.yml can see:

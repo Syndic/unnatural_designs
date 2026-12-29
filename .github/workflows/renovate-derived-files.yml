@@ -207,7 +207,7 @@ jobs:
       - name: Re-derive the devcontainer base-image pin
         if: steps.changed.outputs.bazel == 'true'
         run: |
-          bazel build --config=local //meta/devcontainer-base:image
+          bazel build --config=local //meta/devcontainer_base:image
           python3 -m meta.scripts.derived_files.sync_base_image_pin
 
       # ── Devcontainer: re-resolve the feature lock ─────────────────────────────────

@@ -6,7 +6,7 @@ functions that take everything they act on as arguments, so they can be exercise
 and scratch paths rather than host state: each test sources the script, whose imperative body is
 guarded on `BASH_SOURCE == $0`.
 
-The shared library these values are handed to is tested in meta/devcontainer-base/.
+The shared library these values are handed to is tested in meta/devcontainer_base/.
 """
 
 import stat

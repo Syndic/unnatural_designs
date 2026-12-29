@@ -1,9 +1,9 @@
 # The shared plumbing arrives as an image rather than as workspace scripts: this FROMs
-# meta/devcontainer-base/, digest-pinned and Renovate-bumped. That directory's README is the
+# meta/devcontainer_base/, digest-pinned and Renovate-bumped. That directory's README is the
 # canonical home for the mechanism, this three-line override shape, and why the alias is
 # load-bearing — do not collapse it without reading "Consuming the image" there.
 ARG BASE_IMAGE=pinned-base
-FROM ghcr.io/syndic/unnatural_designs-devcontainer-base:latest@sha256:f1e35b7958c1fe48720181456209a01bb43d188ea73f6ee4647b613f758b1dbc AS pinned-base
+FROM ghcr.io/syndic/unnatural_designs-devcontainer-base:latest@sha256:2a3efbeb68d7656f299e57e69f18933899b305cc6e42dc300f5db9b278f52606 AS pinned-base
 FROM ${BASE_IMAGE}
 
 # uv: the workspace's Python package manager. It writes uv.lock, which rules_python's
@@ -188,4 +188,4 @@ RUN ARCH="$(dpkg --print-architecture)" \
 
 # No host-specific layers here on purpose: the git-common-dir symlink and the host timezone are
 # applied at container start by the base image's dispatcher, which keeps this image host-agnostic.
-# See meta/devcontainer-base/README.md.
+# See meta/devcontainer_base/README.md.

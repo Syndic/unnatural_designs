@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 #
 # Shared devcontainer host-plumbing library. Sourced by devcontainer-plumbing.sh, and by
-# meta/devcontainer-base/test_plumbing.py to exercise the pure decisions directly.
+# meta/devcontainer_base/test_plumbing.py to exercise the pure decisions directly.
 #
 # Deliberately does NOT set -e/-o pipefail: it is sourced into callers that own their own
 # shell options. The dispatcher sets them.
