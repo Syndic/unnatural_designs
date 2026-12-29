@@ -99,6 +99,7 @@ py_test(
         ":checks_lib",
         ":releases_lib",
         "//meta/devcontainer_base:source_file_pattern_set_lib",
+        "//meta/scripts/common:workspace_lib",
         "//meta/scripts/path_classification:common_file_pattern_set_lib",
         "//meta/scripts/path_classification:repository_file_pattern_set_lib",
     ],
