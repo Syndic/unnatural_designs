@@ -5,12 +5,14 @@ except where a test below says it reads the real registry or sets."""
 import importlib
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 from meta.devcontainer_base import source_file_pattern_set as devcontainer_base
+from meta.scripts.common import workspace
 from meta.scripts.path_classification import common_file_pattern_set
 from meta.scripts.path_classification.common_file_pattern_set import COMMON
 from meta.scripts.path_classification.repository_file_pattern_set import REPO
@@ -18,6 +20,9 @@ from meta.scripts.releases import (
     check_file_classification,
     check_version_files,
     check_ware_registry,
+    sources,
+    versions,
+    ware_registry,
 )
 from meta.scripts.releases.branch_kinds import EBF, OTHER, RELEASE
 from meta.scripts.releases.sources import SOURCE_SETS, matches
@@ -27,6 +32,11 @@ _IMAGE = Ware("images/base", "images/base/VERSION", "image", "//images/base:push
 _TOOL = Ware("tools/thing", "tools/thing/pyproject.toml", "tool", "//tools/thing:push")
 _SETS = {"image": (r"^images/base/", r"^MODULE\.bazel$"), "tool": (r"^tools/thing/",)}
 _REPO = (r"^docs/", r"^README\.md$", r"^tools/")
+
+
+def _path_of(module) -> str:
+    """Where `module`'s source is, relative to the repository root."""
+    return module.__name__.replace(".", "/") + ".py"
 
 
 class _Tree(unittest.TestCase):
@@ -81,6 +91,77 @@ class TestWareRegistryCheck(_Tree):
     def test_a_ware_registered_twice_fails(self):
         (finding,) = self.findings(_IMAGE, _IMAGE)
         self.assertIn("more than once", finding)
+
+    def test_a_name_segment_an_import_cannot_name_fails(self):
+        for name, segment in (
+            ("tools/foo-bar", "foo-bar"),
+            ("tools/class", "class"),
+            ("tools/1abc", "1abc"),
+            ("tools//thing", ""),
+            ("foo-bar/thing", "foo-bar"),
+            ("tools/class/thing", "class"),
+        ):
+            with self.subTest(name=name):
+                (finding,) = check_ware_registry.name_findings([_IMAGE, _TOOL._replace(name=name)])
+                self.assertTrue(finding.startswith(f"{ware_registry.REGISTRY}:1: ware `{name}` "))
+                self.assertIn(f"segment {segment!r}", finding)
+                self.assertIn("has to be a Python identifier", finding)
+
+    def test_every_bad_segment_of_a_name_is_reported(self):
+        found = check_ware_registry.name_findings([_TOOL._replace(name="foo-bar/ok/class")])
+        self.assertEqual(len(found), 2)
+
+    def test_importable_names_pass(self):
+        # `match` is a keyword only where a statement can start, so an import takes it.
+        soft = _TOOL._replace(name="tools/match")
+        self.assertEqual(check_ware_registry.name_findings([_IMAGE, _TOOL, soft]), [])
+
+
+class TestWareRegistryCheckOnAnUnimportableWare(_Tree):
+    """The check run as CI runs it, over a copy of its modules with one more ware fully registered.
+    In this process the pattern sets are already loaded, so nothing here could show the import
+    failing."""
+
+    def setUp(self):
+        super().setUp()
+        for module in (check_ware_registry, sources, versions, ware_registry, workspace):
+            self.write(_path_of(module), Path(module.__file__).read_text(encoding="utf-8"))
+
+    def register(self, name: str) -> None:
+        self.write(f"{name}/VERSION", "0.0.0+snapshot\n")
+        self.write(f"{name}/source_file_pattern_set.py", f'SOURCES = (r"^{name}/",)\n')
+        ware = Ware(name, f"{name}/VERSION", "added", f"//{name}:push")
+        self.append(ware_registry, f"WARES = (*WARES, Ware{tuple(ware)!r})\n")
+        package = name.replace("/", ".")
+        self.append(sources, f"from {package} import source_file_pattern_set as added\n")
+
+    def append(self, module, text: str) -> None:
+        with (self.root / _path_of(module)).open("a") as copy:
+            copy.write(text)
+
+    def run_module(self, module) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, "-m", module.__name__],
+            cwd=self.root,
+            env={**os.environ, "PYTHONPATH": str(self.root)},
+            capture_output=True,
+            text=True,
+        )
+
+    def assert_reported(self, name: str, segment: str) -> None:
+        self.register(name)
+        self.assertIn("SyntaxError", self.run_module(sources).stderr)
+        checked = self.run_module(check_ware_registry)
+        self.assertEqual(checked.returncode, 1)
+        self.assertEqual(checked.stderr, "")
+        (finding,) = checked.stdout.splitlines()
+        self.assertIn(f"ware `{name}` has the segment {segment!r}", finding)
+
+    def test_a_hyphenated_name_is_reported(self):
+        self.assert_reported("tools/foo-bar", "foo-bar")
+
+    def test_a_keyword_name_is_reported(self):
+        self.assert_reported("tools/class", "class")
 
 
 class TestVersionFileCheck(_Tree):
@@ -159,12 +240,15 @@ class TestExitStatus(_Tree):
             patch.object(module, "workspace_root", return_value=self.root),
             patch.object(module, "WARES", wares or (_IMAGE, _TOOL)),
             patch.object(module, "SOURCE_SETS", _SETS, create=True),
+            # The registry check imports the sets from here as it runs.
+            patch.object(sources, "SOURCE_SETS", _SETS),
         ):
             return module.main()
 
     def test_the_registry_check_passes_a_sound_registry_and_fails_a_broken_one(self):
         self.assertEqual(self.status(check_ware_registry), 0)
         self.assertEqual(self.status(check_ware_registry, _IMAGE._replace(source_set="x")), 1)
+        self.assertEqual(self.status(check_ware_registry, _IMAGE._replace(name="images/a-b")), 1)
 
     def version_status(self, base_ref: str, ref: str) -> int:
         env = {"GITHUB_BASE_REF": base_ref, "GITHUB_REF": ref}
@@ -238,20 +322,19 @@ class TestTheRealRegistry(unittest.TestCase):
                 module = self.own_patterns_module(ware)
                 self.assertEqual(SOURCE_SETS[ware.source_set], (*COMMON, *module.SOURCES))
                 # In the directory, so an edit to the patterns counts toward the ware.
-                self.assertTrue(matches(module.__name__.replace(".", "/") + ".py", module.SOURCES))
+                self.assertTrue(matches(_path_of(module), module.SOURCES))
 
     def test_no_wares_own_patterns_match_another_wares_module_or_the_common_sets(self):
         # Every ware has the common set's module through the common set. One naming it too would
         # hide a ware that stopped getting the common set.
-        common = common_file_pattern_set.__name__.replace(".", "/") + ".py"
+        common = _path_of(common_file_pattern_set)
         modules = {ware.name: self.own_patterns_module(ware) for ware in WARES}
         for name, module in modules.items():
             with self.subTest(ware=name):
                 self.assertFalse(matches(common, module.SOURCES))
                 for other, theirs in modules.items():
                     if other != name:
-                        path = theirs.__name__.replace(".", "/") + ".py"
-                        self.assertFalse(matches(path, module.SOURCES))
+                        self.assertFalse(matches(_path_of(theirs), module.SOURCES))
 
     def test_every_set_is_some_registered_wares(self):
         # Own patterns joined in `sources.py` that no ware names count toward nothing, and no

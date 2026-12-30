@@ -235,7 +235,7 @@ between them — see [What makes a check binding](#what-makes-a-check-binding) b
 | ADR number uniqueness check            | ADR numbers are unique repo-wide and filenames are `NNNN-kebab-slug.md`     |
 | Python version consistency check       | every Python language-level declaration agrees with `//:.python-version`    |
 | Secrets check                          | `secrets/` contains no committed files other than `secrets.md`              |
-| Ware registry check                    | every registered ware has a version file that parses and a pattern set      |
+| Ware registry check                    | every ware has an importable name, a version that parses and a pattern set  |
 | Version file check                     | every ware's version file holds the version its branch calls for            |
 | File classification check              | every tracked file is some ware's or the repository's, never both           |
 | No-cgo policy check                    | rejects `import "C"` and transitive deps that compile C/C++/cgo/SWIG        |
