@@ -514,9 +514,9 @@ changes a manifest can call it. Load-bearing facts:
   `go mod tidy` (opt-in) or `go work sync` (Renovate does it only when vendoring, which this repo
   doesn't) — so the indirect block and `go.work.sum` are left stale. The action runs `go mod tidy`
   in each `go.work` member, then `go work sync`, and reports the touched go.mod/go.sum plus
-  `go.work.sum` with the rest. The tidy/sync target lists come from
-  `meta/scripts/derived_files/go_derived_files.py` (`--what modules|files`), which reads `go.work`'s
-  `use` directives — so a module added to the workspace is picked up with no action edit. A bump
+  `go.work.sum` with the rest. `meta/scripts/derived_files/go_derived_files.py` does both and reads
+  the members from `go.work`'s `use` directives — so a module added to the workspace is picked up
+  with no action edit. A bump
   `go mod tidy` can't settle fails the job.
   `MODULE.bazel` is *not* in this set — its `use_repo` tracks only direct imports, which a version
   bump leaves unchanged.

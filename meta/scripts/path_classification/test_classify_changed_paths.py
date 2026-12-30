@@ -226,6 +226,15 @@ class TestMain(unittest.TestCase):
         self.assertEqual(emitted, "python=true\ngo=false\n")
         self.git.assert_not_called()
 
+    def test_an_empty_list_on_stdin_is_refused(self):
+        for stdin in ("", "\n", " \n\n"):
+            with self.subTest(stdin=stdin), self.assertRaises(SystemExit) as refused:
+                self.emitted("--paths-from-stdin", stdin=stdin)
+            self.assertIn("no changed paths", str(refused.exception))
+
+    def test_an_empty_diff_classifies_as_nothing(self):
+        self.assertEqual(self.emitted("--base", "origin/main"), "python=false\ngo=false\n")
+
     def test_a_base_is_diffed_from_the_merge_base(self):
         # Three dots: with two, whatever landed on the base since the branch was cut counts too.
         emitted = self.emitted("--base", "origin/main", stdin="pyproject.toml\n", diff="go.work\n")

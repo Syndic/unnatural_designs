@@ -6,13 +6,14 @@ action does with it is `:test_regenerate_derived_files_action`'s.
 """
 
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 import yaml
 from meta.scripts.common.runfiles_root import RUNFILES_ROOT
-from meta.scripts.common.step_shell import install_stub, step_env
+from meta.scripts.common.step_shell import install_stub, read_outputs, step_env
 from meta.scripts.common.workflows import job_condition
 
 _WORKFLOW = RUNFILES_ROOT / ".github/workflows/renovate-derived-files.yml"
@@ -22,6 +23,7 @@ _COMMIT = "./.github/actions/commit-file-via-app"
 
 # Reports the arguments it was called with as the one changed path.
 _GIT_STUB = '#!/bin/bash\necho "git $*"\n'
+_PYTHON_STUB = '#!/bin/bash\nexec "$STUB_PYTHON" "$@"\n'
 
 
 class TestRenovateDerivedFiles(unittest.TestCase):
@@ -60,15 +62,25 @@ class TestRenovateDerivedFiles(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             output = Path(tmp) / "output"
             install_stub(Path(tmp), "git", _GIT_STUB)
+            install_stub(Path(tmp), "python3", _PYTHON_STUB)
             subprocess.run(
                 ["bash", "-e", "-c", diff["run"]],
                 check=True,
-                env=step_env(Path(tmp), output, BASE_REF="main"),
+                cwd=RUNFILES_ROOT,
+                env=step_env(Path(tmp), output, BASE_REF="main", STUB_PYTHON=sys.executable),
             )
             self.assertEqual(
-                output.read_text(encoding="utf-8"),
-                "paths<<EOF\ngit diff --name-only origin/main...HEAD --\nEOF\n",
+                read_outputs(output), {"paths": "git diff --name-only origin/main...HEAD --"}
             )
+
+    def test_the_diff_script_gets_the_repos_python(self):
+        python = [
+            index
+            for index, step in enumerate(self.steps)
+            if step.get("uses", "").startswith("actions/setup-python@")
+        ]
+        self.assertEqual(len(python), 1)
+        self.assertLess(python[0], self.steps.index(self.step("id", "diff")))
 
     def test_the_transitive_python_upgrade_is_opted_into(self):
         self.assertIs(self.step("uses", _REGENERATE)["with"]["upgrade-python-transitives"], True)

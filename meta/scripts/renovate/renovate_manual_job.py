@@ -20,9 +20,10 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import os
 import re
 import sys
+
+from meta.scripts.common import step_outputs
 
 # The dashboard line reads:
 #   - [ ] <!-- manual job -->Check this box to trigger a request for Renovate to run again ...
@@ -82,19 +83,6 @@ def tick_manual_job(body: str) -> tuple[str, str]:
     return f"{body[: match.start('mark')]}x{body[match.end('mark') :]}", TICKED
 
 
-# ── I/O wrappers (thin shells around file I/O) ────────────────────────────────
-
-
-def _emit_github_output(text: str) -> None:
-    """Append step outputs to $GITHUB_OUTPUT; print to stderr if unset (local invocation)."""
-    path = os.environ.get("GITHUB_OUTPUT")
-    if not path:
-        print(f"GITHUB_OUTPUT not set; would emit:\n{text}", file=sys.stderr, end="")
-        return
-    with open(path, "a", encoding="utf-8") as f:
-        f.write(text)
-
-
 # ── Driver ────────────────────────────────────────────────────────────────────
 
 
@@ -117,7 +105,7 @@ def main(argv: list[str] | None = None) -> int:
     body, status = tick_manual_job(sys.stdin.read())
     # Diagnostics on stderr: stdout carries the body.
     print(f"manual-job checkbox: {status}", file=sys.stderr)
-    _emit_github_output(f"status={status}\n")
+    step_outputs.emit(f"status={status}\n")
     sys.stdout.write(body)
     return 0
 

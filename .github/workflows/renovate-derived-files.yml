@@ -68,19 +68,18 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # Three-dot, from the merge base: a base that advanced under the open PR is not the PR's own
-      # change.
+      # The meta/scripts modules need the repo's pinned language level.
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: .python-version
+
       - name: List what the PR changed
         id: diff
         env:
           BASE_REF: ${{ github.base_ref }}
-        run: |
-          paths="$(git diff --name-only "origin/${BASE_REF}...HEAD" --)"
-          {
-            echo "paths<<EOF"
-            echo "${paths}"
-            echo "EOF"
-          } >> "${GITHUB_OUTPUT}"
+        run: >-
+          python3 -m meta.scripts.path_classification.list_changed_paths
+          --base "origin/${BASE_REF}"
 
       - name: Regenerate the derived files
         id: regenerate

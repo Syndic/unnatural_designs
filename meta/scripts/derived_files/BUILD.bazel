@@ -21,6 +21,27 @@ py_binary(
     deps = ["//meta/scripts/common:workspace_lib"],
 )
 
+py_library(
+    name = "changed_derived_files_lib",
+    srcs = ["changed_derived_files.py"],
+    deps = [
+        ":go_derived_files_lib",
+        "//meta/scripts/common:step_outputs_lib",
+        "//meta/scripts/common:workspace_lib",
+    ],
+)
+
+py_test(
+    name = "test_changed_derived_files",
+    size = "small",
+    srcs = ["test_changed_derived_files.py"],
+    main = "test_changed_derived_files.py",
+    deps = [
+        ":changed_derived_files_lib",
+        "//meta/scripts/common:step_shell_lib",
+    ],
+)
+
 py_test(
     name = "test_go_derived_files",
     size = "small",
@@ -39,6 +60,8 @@ py_test(
         "//meta/scripts/common:runfiles_root_lib",
         "//meta/scripts/common:step_shell_lib",
         "//meta/scripts/common:workflows_lib",
+        # Run by the workflow's diff step, not imported.
+        "//meta/scripts/path_classification:list_changed_paths_lib",
         requirement("pyyaml"),
     ],
 )
@@ -51,6 +74,7 @@ py_test(
     main = "test_regenerate_derived_files_action.py",
     deps = [
         # Run by the action's steps, not imported.
+        ":changed_derived_files_lib",
         ":go_derived_files_lib",
         "//meta/scripts/common:runfiles_root_lib",
         "//meta/scripts/common:step_shell_lib",

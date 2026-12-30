@@ -7,7 +7,7 @@ uv.lock and stops there: pip.parse reads uv.lock itself, so nothing about it is 
 No PR of ours runs the action, so breaking any of that shows up on none of them.
 
 The action is played rather than read. Its steps run in order in a scratch tree, with the real
-classifier and Go file list, under stubs that record each command in place of the tools and git. A
+scripts bar the pin sync, under stubs that record each command in place of the tools and git. A
 `uses:` step is recorded and not run. Conditions are evaluated, so rewording one is free and
 changing what it means is not.
 """
@@ -22,7 +22,7 @@ from pathlib import Path
 
 import yaml
 from meta.scripts.common.runfiles_root import RUNFILES_ROOT
-from meta.scripts.common.step_shell import install_stub, step_env
+from meta.scripts.common.step_shell import install_stub, read_outputs, step_env
 from meta.scripts.common.workflows import job_condition
 
 _ACTION = yaml.safe_load(
@@ -41,9 +41,9 @@ _PIN = [
     "python3 -m meta.scripts.derived_files.sync_base_image_pin",
 ]
 
+# A context name in an `if:`, or a quoted string, matched so that nothing in it is taken for a name.
+_NAME_RE = re.compile(r"'[^']*'|(?P<name>[\w-]+(?:\.[\w-]+)+)")
 _EXPRESSION_RE = re.compile(r"\$\{\{\s*([\w.-]+)\s*\}\}")
-_HEREDOC_RE = re.compile(r"^(?P<name>[\w-]+)<<EOF\n(?P<value>.*?)\n?^EOF$", re.M | re.S)
-_ASSIGNMENT_RE = re.compile(r"^(?P<name>[\w-]+)=(?P<value>.*)$", re.M)
 
 # Records the command, prefixed with the directory when it is not the root, and fails if told to.
 _TOOL_STUB = """#!/bin/bash
@@ -81,8 +81,8 @@ esac
 def holds(condition: str, context: dict[str, str]) -> bool:
     """Whether an `if:` is true given `context`, for the operators these conditions use.
 
-    Python's grammar already gives `and`, `or`, `==` and parentheses the precedence GitHub gives
-    them, so it does the parsing. Anything else raises, rather than being guessed at.
+    Python's grammar already gives `and`, `or`, `==`, `!=` and parentheses the precedence GitHub
+    gives them, so it does the parsing. Anything else raises, rather than being guessed at.
     """
 
     def value(node: ast.expr) -> str | bool:
@@ -93,13 +93,19 @@ def holds(condition: str, context: dict[str, str]) -> bool:
                 return any([value(each) for each in values])
             case ast.Compare(left=left, ops=[ast.Eq()], comparators=[right]):
                 return value(left) == value(right)
+            case ast.Compare(left=left, ops=[ast.NotEq()], comparators=[right]):
+                return value(left) != value(right)
             case ast.Constant(value=str(text)):
                 return text
-            case ast.Attribute():
-                return context.get(ast.unparse(node), "")
         raise AssertionError(f"cannot evaluate {ast.unparse(node)!r} in `if: {condition}`")
 
+    def literal(hit: re.Match[str]) -> str:
+        name = hit["name"]
+        return repr(context.get(name, "")) if name else hit[0]
+
+    # A name's value goes in before the parse, which would read a hyphen in it as a minus.
     python = condition.replace("&&", " and ").replace("||", " or ")
+    python = _NAME_RE.sub(literal, python)
     return bool(value(ast.parse(python.strip(), mode="eval").body))
 
 
@@ -162,9 +168,8 @@ class Played:
                 if done.returncode:
                     self.passed, self.stderr = False, done.stderr
                     break
-                written = output.read_text(encoding="utf-8")
-                for hit in [*_HEREDOC_RE.finditer(written), *_ASSIGNMENT_RE.finditer(written)]:
-                    context[f"steps.{step.get('id')}.outputs.{hit['name']}"] = hit["value"]
+                for name, value in read_outputs(output).items():
+                    context[f"steps.{step.get('id')}.outputs.{name}"] = value
             # Every run sets up Python for the scripts; what follows is what the change caused.
             ran = log.read_text(encoding="utf-8").splitlines()
             self.setup, self.commands = ran[:1], ran[1:]
@@ -181,10 +186,15 @@ class TestHolds(unittest.TestCase):
 
     def test_an_absent_output_is_empty(self):
         self.assertTrue(holds("a.x == ''", {}))
+        self.assertTrue(holds("a.x != 'true'", {}))
+        self.assertFalse(holds("a.x != ''", {}))
+
+    def test_a_name_may_hold_a_hyphen_and_a_string_a_dot(self):
+        self.assertTrue(holds("a.x-y == 'a.z'", {"a.x-y": "a.z", "a.z": "other"}))
 
     def test_an_operator_it_does_not_know_is_refused(self):
         with self.assertRaises(AssertionError):
-            holds("a.x != 'true'", {})
+            holds("a.x > 'true'", {})
 
 
 class TestWhatAChangeRegenerates(unittest.TestCase):
@@ -236,11 +246,11 @@ class TestWhatAChangeRegenerates(unittest.TestCase):
 
 
 class TestAMiswiredCallerIsRefused(unittest.TestCase):
-    """An input GitHub let through empty or wrong fails before anything runs, whatever changed."""
+    """An input GitHub let through empty or wrong fails before anything is regenerated."""
 
     def assert_refused(self, played: Played):
         self.assertFalse(played.passed)
-        self.assertEqual(played.setup + played.commands, [])
+        self.assertEqual(played.commands, [])
 
     def test_an_empty_path_list(self):
         for paths in ((), ("",), ("", " ", "")):

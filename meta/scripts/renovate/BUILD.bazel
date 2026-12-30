@@ -11,12 +11,14 @@ filegroup(
 py_library(
     name = "renovate_manual_job_lib",
     srcs = ["renovate_manual_job.py"],
+    deps = ["//meta/scripts/common:step_outputs_lib"],
 )
 
 py_binary(
     name = "renovate_manual_job",
     srcs = ["renovate_manual_job.py"],
     main = "renovate_manual_job.py",
+    deps = ["//meta/scripts/common:step_outputs_lib"],
 )
 
 py_test(

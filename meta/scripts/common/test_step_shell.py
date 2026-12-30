@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from meta.scripts.common.step_shell import install_stub, step_env
+from meta.scripts.common.step_shell import install_stub, read_outputs, step_env
 
 
 class TestStepShell(unittest.TestCase):
@@ -19,7 +19,13 @@ class TestStepShell(unittest.TestCase):
                 check=True,
                 env=step_env(Path(tmp), output, EXTRA="x"),
             )
-            self.assertEqual(output.read_text(encoding="utf-8"), "stub=x\n")
+            self.assertEqual(read_outputs(output), {"stub": "x"})
+
+    def test_a_value_that_looks_like_an_output_is_not_one(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "output"
+            output.write_text("a<<END\nb=1\n\nEND\nc=x=y\nd=\n", encoding="utf-8")
+            self.assertEqual(read_outputs(output), {"a": "b=1\n", "c": "x=y", "d": ""})
 
 
 if __name__ == "__main__":

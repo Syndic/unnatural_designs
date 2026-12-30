@@ -36,22 +36,11 @@ outputs:
 runs:
   using: composite
   steps:
-    # GitHub does not enforce `required`, and an input wired to a misspelled output arrives empty.
-    # That would read as nothing stale, and the caller would commit stale files.
-    - name: Check the inputs
+    # Any other value would match neither `uv lock` step below, and leave uv.lock stale.
+    - name: Refuse an upgrade-python-transitives that is neither true nor false
+      if: inputs.upgrade-python-transitives != 'true' && inputs.upgrade-python-transitives != 'false'
       shell: bash
-      env:
-        CHANGED_PATHS: ${{ inputs.changed-paths }}
-        UPGRADE: ${{ inputs.upgrade-python-transitives }}
-      run: |
-        if [[ "${CHANGED_PATHS}" != *[![:space:]]* ]]; then
-          echo "::error::changed-paths is empty"
-          exit 1
-        fi
-        if [[ "${UPGRADE}" != true && "${UPGRADE}" != false ]]; then
-          echo "::error::upgrade-python-transitives is '${UPGRADE}', not true or false"
-          exit 1
-        fi
+      run: exit 1
 
     # The meta/scripts modules need the repo's pinned language level; the runner's stock python3
     # lags it and fails on their syntax.
@@ -60,7 +49,8 @@ runs:
         python-version-file: .python-version
 
     # Which paths are in each set, and why, is in
-    # meta/scripts/path_classification/path_classification_pattern_sets.py.
+    # meta/scripts/path_classification/path_classification_pattern_sets.py. The classifier is what
+    # refuses an empty list; GitHub does not enforce `required`.
     - name: Classify the changed paths
       id: changed
       shell: bash
@@ -83,16 +73,14 @@ runs:
       if: steps.changed.outputs.python == 'true'
 
     - name: Re-resolve uv.lock
-      if: steps.changed.outputs.python == 'true'
+      if: steps.changed.outputs.python == 'true' && inputs.upgrade-python-transitives == 'false'
       shell: bash
-      env:
-        UPGRADE: ${{ inputs.upgrade-python-transitives }}
-      run: |
-        if [[ "${UPGRADE}" == true ]]; then
-          uv lock --upgrade
-        else
-          uv lock
-        fi
+      run: uv lock
+
+    - name: Re-resolve uv.lock, upgrading the transitive dependencies
+      if: steps.changed.outputs.python == 'true' && inputs.upgrade-python-transitives == 'true'
+      shell: bash
+      run: uv lock --upgrade
 
     # ── Go: tidy each module, then sync the workspace ────────────────────────────────
     - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -105,21 +93,13 @@ runs:
     - name: Tidy Go modules and sync the workspace
       if: steps.changed.outputs.go == 'true'
       shell: bash
-      run: |
-        modules=$(python3 -m meta.scripts.derived_files.go_derived_files --what modules)
-        while IFS= read -r mod; do
-          [ -z "${mod}" ] && continue
-          echo "::group::go mod tidy (${mod})"
-          (cd "${mod}" && go mod tidy)
-          echo "::endgroup::"
-        done <<< "${modules}"
-        go work sync
+      run: python3 -m meta.scripts.derived_files.go_derived_files
 
     # ── Bazel: MODULE.bazel.lock, then the base-image pin ────────────────────────────
     # Plain bazelisk rather than `setup-bazel-remote`: `bazel mod deps` runs no actions and the
     # image is cheap to build cold, so neither is worth a BuildBuddy key. `base` holds all of
-    # `bazel`, so this covers both steps below. bazelisk reads the checked-out .bazelversion, so a
-    # Bazel bump writes the lock in the new version's format.
+    # `bazel`, so this covers every step below that runs Bazel. bazelisk reads the checked-out
+    # .bazelversion, so a Bazel bump writes the lock in the new version's format.
     - uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab # 0.19.2
       if: steps.changed.outputs.base == 'true' || steps.changed.outputs.go == 'true'
       with:
@@ -133,12 +113,15 @@ runs:
 
     # `--config=local` because the default config points every action at a cache this job carries no
     # key for.
+    - name: Build the devcontainer base image
+      if: steps.changed.outputs.base == 'true'
+      shell: bash
+      run: bazel build --config=local //meta/devcontainer_base:image
+
     - name: Re-derive the devcontainer base-image pin
       if: steps.changed.outputs.base == 'true'
       shell: bash
-      run: |
-        bazel build --config=local //meta/devcontainer_base:image
-        python3 -m meta.scripts.derived_files.sync_base_image_pin
+      run: python3 -m meta.scripts.derived_files.sync_base_image_pin
 
     # ── Devcontainer: the feature lock ───────────────────────────────────────────────
     # `devcontainer upgrade` reads feature metadata from the OCI registry, so it needs no Docker.
@@ -164,26 +147,7 @@ runs:
       run: devcontainer upgrade --workspace-folder .
 
     # ── Report ───────────────────────────────────────────────────────────────────────
-    # Every derived file, whichever steps ran: git says which of them moved.
     - name: List the derived files that changed
       id: regenerated
       shell: bash
-      run: |
-        go_files=$(python3 -m meta.scripts.derived_files.go_derived_files --what files)
-        # A loop rather than `mapfile`, which the bash 3.2 that macOS plays this step with lacks.
-        derived=()
-        while IFS= read -r path; do derived+=("${path}"); done <<< "${go_files}"
-        derived+=(
-          uv.lock
-          MODULE.bazel.lock
-          .devcontainer/Dockerfile
-          .devcontainer/devcontainer-lock.json
-        )
-        changed="$(git diff --name-only -- "${derived[@]}")"
-        echo "Derived files that changed:"
-        echo "${changed:-(none)}"
-        {
-          echo "files<<EOF"
-          echo "${changed}"
-          echo "EOF"
-        } >> "${GITHUB_OUTPUT}"
+      run: python3 -m meta.scripts.derived_files.changed_derived_files

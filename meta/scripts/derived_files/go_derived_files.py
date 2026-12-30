@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Enumerate the Go workspace's tidy targets and the derived files a tidy/sync can rewrite.
+"""Re-derive the Go workspace's files: `go mod tidy` in each module, then `go work sync`.
 
-Used by the regenerate-derived-files action: it runs `go mod tidy` in each module
-(``--what modules``) when a go.mod or go.work changed, and reports which of the files
-`go mod tidy` + `go work sync` may have rewritten (``--what files``) moved. Both lists derive from
+The regenerate-derived-files action runs this when a go.mod or go.work changed.
+`changed_derived_files.py` takes the files this may rewrite from `derived_files`. Both come from
 go.work's `use` directives (registered_modules) — the same source check_go_work.py holds
 authoritative — so a module added to the workspace is picked up here without a second edit.
 
@@ -12,12 +11,12 @@ neither tidy nor sync here). go.mod is in the file list too because `go mod tidy
 indirect block that `go get` left behind.
 
 Usage:
-  python3 -m meta.scripts.derived_files.go_derived_files --what {modules,files}
+  python3 -m meta.scripts.derived_files.go_derived_files
 """
 
 from __future__ import annotations
 
-import argparse
+import subprocess
 import sys
 from collections.abc import Iterable
 from pathlib import Path
@@ -45,14 +44,14 @@ def derived_files(modules: Iterable[Path]) -> list[str]:
     return files
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--what", required=True, choices=("modules", "files"))
-    args = parser.parse_args(argv)
-
-    modules = registered_modules(workspace_root()).keys()
-    lines = module_dirs(modules) if args.what == "modules" else derived_files(modules)
-    print("\n".join(lines))
+def main() -> int:
+    root = workspace_root()
+    for module in module_dirs(registered_modules(root)):
+        # Flushed, so the log keeps the group line ahead of what the command under it prints.
+        print(f"::group::go mod tidy ({module})", flush=True)
+        subprocess.run(["go", "mod", "tidy"], cwd=root / module, check=True)
+        print("::endgroup::", flush=True)
+    subprocess.run(["go", "work", "sync"], cwd=root, check=True)
     return 0
 
 

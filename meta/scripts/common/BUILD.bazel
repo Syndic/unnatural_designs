@@ -51,6 +51,23 @@ py_test(
     deps = [":step_shell_lib"],
 )
 
+py_library(
+    name = "step_outputs_lib",
+    srcs = ["step_outputs.py"],
+    visibility = ["//meta/scripts:__subpackages__"],
+)
+
+py_test(
+    name = "test_step_outputs",
+    size = "small",
+    srcs = ["test_step_outputs.py"],
+    main = "test_step_outputs.py",
+    deps = [
+        ":step_outputs_lib",
+        ":step_shell_lib",
+    ],
+)
+
 # The repository root as a test sees it. Visible to the other two packages whose tests read files
 # by path; why it is never resolved is the module docstring.
 py_library(

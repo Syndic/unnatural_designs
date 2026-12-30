@@ -29,12 +29,11 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import os
 import re
 import subprocess
 import sys
 
-from meta.scripts.common import shell
+from meta.scripts.common import shell, step_outputs
 from meta.scripts.path_classification.path_classification_pattern_sets import SETS
 
 # git's null object: an all-zero object id, delivered as `github.event.before` on the push
@@ -113,10 +112,10 @@ def format_outputs(result: dict[str, bool]) -> str:
     return "".join(f"{name}={'true' if hit else 'false'}\n" for name, hit in result.items())
 
 
-# ── I/O wrappers (thin shells around subprocess + file I/O) ───────────────────
+# ── I/O wrapper (a thin shell around subprocess) ──────────────────────────────
 
 
-def _git_changed_files(base: str) -> list[str]:
+def git_changed_files(base: str) -> list[str]:
     """Return the files this branch changed vs `base`, using a three-dot (merge-base) diff."""
     out = subprocess.run(
         ["git", "diff", "--name-only", f"{base}...HEAD", "--"],
@@ -125,16 +124,6 @@ def _git_changed_files(base: str) -> list[str]:
         check=True,
     ).stdout
     return listed_paths(out)
-
-
-def _emit_github_output(text: str) -> None:
-    """Append step outputs to $GITHUB_OUTPUT; print to stderr if unset (local invocation)."""
-    path = os.environ.get("GITHUB_OUTPUT")
-    if not path:
-        print(f"GITHUB_OUTPUT not set; would emit:\n{text}", file=sys.stderr, end="")
-        return
-    with open(path, "a", encoding="utf-8") as f:
-        f.write(text)
 
 
 # ── Driver ────────────────────────────────────────────────────────────────────
@@ -147,7 +136,8 @@ def _parser() -> argparse.ArgumentParser:
     source.add_argument(
         "--paths-from-stdin",
         action="store_true",
-        help="Read the changed paths from stdin, one per line and relative to the repo root.",
+        help="Read the changed paths from stdin, one per line and relative to the repo root. An "
+        "empty list is refused.",
     )
     parser.add_argument(
         "--emit",
@@ -172,9 +162,13 @@ def main(argv: list[str] | None = None) -> int:
     else:
         if args.paths_from_stdin:
             files = listed_paths(sys.stdin.read())
+            if not files:
+                # A caller wired to a misspelled output lists nothing, and every set would then read
+                # `false` and turn its steps off. A diff can be empty; a list has no reason to be.
+                raise SystemExit("no changed paths listed on stdin")
             print("Changed, as listed on stdin:")
         else:
-            files = _git_changed_files(args.base)
+            files = git_changed_files(args.base)
             print(f"Changed vs {args.base}:")
         print("".join(f"  {f}\n" for f in files) or "  (none)\n", end="")
         result = classify(files, sets)
@@ -182,7 +176,7 @@ def main(argv: list[str] | None = None) -> int:
     output = format_outputs(result)
     print("Classification:")
     print("".join(f"  {line}\n" for line in output.splitlines()), end="")
-    _emit_github_output(output)
+    step_outputs.emit(output)
     return 0
 
 

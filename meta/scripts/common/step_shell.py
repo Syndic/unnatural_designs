@@ -1,10 +1,19 @@
-"""What a test needs to run a step's `run:` script: stub commands, and the environment to find them.
+"""What a test needs to run a step's `run:` script: stub commands, the environment to find them, and
+the outputs the step wrote.
 
 For tests that play a workflow or composite action's shell rather than match its text.
 """
 
 import os
+import re
 from pathlib import Path
+
+# GitHub's two forms: `name=value`, and a heredoc whose delimiter the step chose.
+_OUTPUT_RE = re.compile(
+    r"^(?P<list>[\w-]+)<<(?P<end>.+)\n(?P<lines>(?:.*\n)*?)(?P=end)$"
+    r"|^(?P<name>[\w-]+)=(?P<value>.*)$",
+    re.M,
+)
 
 
 def install_stub(bin_dir: Path, name: str, body: str) -> None:
@@ -26,4 +35,12 @@ def step_env(bin_dir: Path, output: Path, **extra: str) -> dict[str, str]:
         "PATH": f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '/usr/bin:/bin')}",
         "GITHUB_OUTPUT": str(output),
         **extra,
+    }
+
+
+def read_outputs(output: Path) -> dict[str, str]:
+    """The outputs a step wrote to `output`, as a later step reads them."""
+    return {
+        hit["list"] or hit["name"]: hit["lines"].removesuffix("\n") if hit["list"] else hit["value"]
+        for hit in _OUTPUT_RE.finditer(output.read_text(encoding="utf-8"))
     }

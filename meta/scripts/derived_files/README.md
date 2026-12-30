@@ -6,7 +6,11 @@ runs the scripts here. `test_regenerate_derived_files_action.py` plays it and ho
 regenerates, and in what order. `test_renovate_derived_files_workflow.py` holds
 `renovate-derived-files.yml`, its caller, to what it passes in and commits.
 
-`go_derived_files.py` lists the Go modules and files the action re-derives; see its docstring.
+`go_derived_files.py` tidies each Go module and syncs the workspace, and defines which files that
+may rewrite; see its docstring.
+
+`changed_derived_files.py` lists the derived files that moved, for the action to return. A derived
+file the action starts regenerating is added to its list.
 
 `sync_base_image_pin.py` rewrites the devcontainer base-image pin from the built image; see its
 docstring.
