@@ -12,7 +12,7 @@ def list_output(name: str, lines: Iterable[str]) -> str:
     The delimiter is random, so no line can end the value early.
     """
     end = f"end-{uuid.uuid4()}"
-    return "".join(f"{line}\n" for line in (f"{name}<<{end}", *lines, end))
+    return "\n".join([f"{name}<<{end}", *lines, end]) + "\n"
 
 
 def emit(text: str) -> None:
