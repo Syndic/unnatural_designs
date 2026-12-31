@@ -133,7 +133,7 @@ class TestPrintPinned(unittest.TestCase):
 
 
 class TestRewritePath(unittest.TestCase):
-    """`main()`'s mutating half — what the pre-commit hook and renovate-derived-files.yml run.
+    """`main()`'s mutating half — what the callers that rewrite the pin run.
 
     The pure functions above cover the parsing; this covers the driver that decides whether to
     touch the file at all. The missing-layout case is the one with no backstop anywhere: a

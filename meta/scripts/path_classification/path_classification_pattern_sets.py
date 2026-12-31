@@ -1,16 +1,14 @@
 """The named pattern sets every site in this repo classifies paths against.
 
 One definition each, composed by set union, so no site restates another's patterns. Consumers
-name a set: `classify_changed_paths.py` turns a diff into `name=true|false` step outputs for
-devcontainer.yml, renovate-derived-files.yml and commit-file-via-app-selftest.yml, and
+name a set: `classify_changed_paths.py` turns changed paths into `name=true|false` step outputs for
+devcontainer.yml, commit-file-via-app-selftest.yml and the regenerate-derived-files action, and
 `base_image_pin_hook.py` gates the `base-image-pin` pre-commit hook on `BASE`.
 
-Composition is the point. `BASE` decides whether a new devcontainer base image is published, and
-the `BAZEL` set inside it decides whether the consumer's pin in .devcontainer/Dockerfile is
-re-derived. Those two have to agree: a path that re-derives the pin without triggering a publish
-writes a digest no job ever pushes — a red PR with no way to green it. This used to be three
-hand-written copies in two workflows and a pre-commit hook, agreeing only by review, and they had
-already diverged on anchoring.
+One definition is the point. `BASE` decides both whether a new devcontainer base image is published
+and whether the consumer's pin in .devcontainer/Dockerfile is re-derived. Those two have to agree: a
+path that re-derives the pin without triggering a publish writes a digest no job ever pushes — a red
+PR with no way to green it.
 
 Patterns are matched with `re.search`, so each one anchors itself.
 """
@@ -31,14 +29,14 @@ from meta.scripts.path_classification import common_file_pattern_set as common
 # carry it, which is the half a convention cannot enforce on its own.
 SETS_MODULE = (r"^meta/scripts/path_classification/path_classification_pattern_sets\.py$",)
 
-# The Bazel manifests. Two consumers, one set. For renovate-derived-files.yml they are inputs that
-# invalidate MODULE.bazel.lock: the module graph, and the bazel release, whose `lockFileVersion` and
-# recorded extension shape the lock tracks. For the base image they are what it is *assembled from*:
-# the `devcontainers_base_debian` oci.pull it sits on, plus the rules_oci / rules_pkg versions that
-# lay it out.
+# The Bazel manifests. Two uses, one set. For the regenerate-derived-files action they are inputs
+# that invalidate MODULE.bazel.lock: the module graph, and the bazel release, whose
+# `lockFileVersion` and recorded extension shape the lock tracks. For the base image they are what
+# it is *assembled from*: the `devcontainers_base_debian` oci.pull it sits on, plus the rules_oci /
+# rules_pkg versions that lay it out.
 #
 # Not every input that invalidates the lock is here. Its `facts` also record what the Go module
-# files resolve to, and that workflow refreshes the lock for those on its own condition. Adding them
+# files resolve to, and that action refreshes the lock for those on its own condition. Adding them
 # to this set would add them to `BASE`, and every Go bump would publish a base image it cannot have
 # changed.
 #
@@ -67,10 +65,11 @@ BAZEL = (
     *SETS_MODULE,
 )
 
-# Everything the publish job's gate has to see: what the base image is assembled from, plus the
-# patterns deciding whether the gate fires at all. Without the manifests above, Renovate's
-# automerged digest bump would move the pin, skip every base job, and never republish, so the
-# published image would keep the superseded Debian layers and the bump would reach nothing.
+# Everything the publish job's gate and the pin's re-derivation have to see: what the base image is
+# assembled from, plus the patterns deciding whether either fires at all. Without the manifests
+# above, Renovate's automerged digest bump would move the pin, skip every base job, and never
+# republish, so the published image would keep the superseded Debian layers and the bump would reach
+# nothing.
 #
 # It holds the base image's whole source file pattern set: its own patterns here, and the common
 # file pattern set through `BAZEL`. So nothing counts toward the ware's version without also
@@ -91,9 +90,10 @@ CHANGED = (
     *BASE,
 )
 
-# Python files Renovate can move: a manifest on a version bump, uv.lock on lock maintenance. Neither
-# needs a Bazel lock refresh — pip.parse reads uv.lock itself and records nothing about it in
-# MODULE.bazel.lock. `(^|/)` rather than `^`: a workspace member's pyproject.toml lives at depth.
+# Python files whose change re-resolves uv.lock: a manifest, on a dependency bump or a new project
+# version, and uv.lock itself, which Renovate moves on lock maintenance. Neither needs a Bazel lock
+# refresh — pip.parse reads uv.lock itself and records nothing about it in MODULE.bazel.lock.
+# `(^|/)` rather than `^`: a workspace member's pyproject.toml lives at depth.
 PYTHON = (
     r"(^|/)pyproject\.toml$",
     r"(^|/)uv\.lock$",

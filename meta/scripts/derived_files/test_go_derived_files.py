@@ -1,14 +1,18 @@
 """Tests for go_derived_files.py.
 
-The pure functions (module_dirs, derived_files) carry all the logic; tests focus there. The
-go.work parse (registered_modules) and the `go mod tidy` / `go work sync` side effects are
-exercised end-to-end by renovate-derived-files.yml on real PRs.
+`:test_regenerate_derived_files_action` runs the script as the action does, under a stub `go`.
 """
 
+import io
+import subprocess
+import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
+from unittest import mock
 
-from meta.scripts.derived_files.go_derived_files import derived_files, module_dirs
+from meta.scripts.derived_files import go_derived_files
+from meta.scripts.derived_files.go_derived_files import derived_files, main, module_dirs
 
 
 class TestModuleDirs(unittest.TestCase):
@@ -51,6 +55,39 @@ class TestDerivedFiles(unittest.TestCase):
     def test_workspace_sum_is_last(self):
         # The commit list must end with the workspace-level sum regardless of member count.
         self.assertEqual(derived_files([Path("m")])[-1], "go.work.sum")
+
+
+class TestMain(unittest.TestCase):
+    def run_main(self, **run):
+        """What `main` ran, as (command, directory under the root)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "go.work").write_text("use ./b\nuse ./a\n", encoding="utf-8")
+            with (
+                mock.patch.object(go_derived_files, "workspace_root", return_value=root),
+                mock.patch.object(subprocess, "run", **run) as ran,
+                redirect_stdout(io.StringIO()),
+            ):
+                try:
+                    self.assertEqual(main(), 0)
+                finally:
+                    self.ran = [
+                        (" ".join(call.args[0]), str(call.kwargs["cwd"].relative_to(root)))
+                        for call in ran.call_args_list
+                    ]
+                    self.checked = [call.kwargs["check"] for call in ran.call_args_list]
+
+    def test_every_module_is_tidied_before_the_workspace_syncs(self):
+        self.run_main()
+        self.assertEqual(
+            self.ran, [("go mod tidy", "a"), ("go mod tidy", "b"), ("go work sync", ".")]
+        )
+        self.assertEqual(self.checked, [True] * 3)
+
+    def test_a_tidy_that_fails_stops_it(self):
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.run_main(side_effect=subprocess.CalledProcessError(1, "go"))
+        self.assertEqual(self.ran, [("go mod tidy", "a")])
 
 
 if __name__ == "__main__":

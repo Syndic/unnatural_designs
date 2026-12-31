@@ -53,9 +53,8 @@ _TOOLCHAIN_MINOR_GROUPS = {
     ),
 }
 
-# The image consumers `FROM`. A derived file here: `sync_base_image_pin.py` writes it, the
-# `base-image-pin` hook and `renovate-derived-files.yml` re-derive it, and
-# `//.devcontainer:test_base_image_pin` checks it. Renovate has no part to play.
+# The image consumers `FROM`. Its pin is a derived file, so Renovate has no part to play. The
+# docstring of `sync_base_image_pin.py`, which rewrites it, lists the callers.
 _PIN_PACKAGE = "ghcr.io/syndic/unnatural_designs-devcontainer-base"
 
 

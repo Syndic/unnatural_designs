@@ -497,11 +497,11 @@ Versions that live in a plain string rather than a manifest Renovate understands
 `customManagers` regexes in [`renovate.json`](renovate.json). They come in two flavours, and the
 difference matters when adding one:
 
-- **Marker-driven** — a Dockerfile `ARG`, a shell assignment in `post-create.sh`, a workflow
-  `with:`/`env:` value. Each expects a `# renovate: datasource=<ds> depName=<name>` comment on the
-  line **immediately above** the value, and the value must be quoted in the workflow case
-  (`key: "1.2.3"`). The key name is not constrained, so both `version:` and `TY_VERSION:` are
-  tracked.
+- **Marker-driven** — a Dockerfile `ARG`, a shell assignment in `post-create.sh`, a
+  `with:`/`env:` value in a workflow or composite action. Each expects a
+  `# renovate: datasource=<ds> depName=<name>` comment on the line **immediately above** the value,
+  and the value must be quoted in the YAML case (`key: "1.2.3"`). The key name is not constrained,
+  so both `version:` and `TY_VERSION:` are tracked.
   A Dockerfile digest pin is the one variant: its marker adds `digestVersion=<version>` and the
   `ARG` holds a sha512 (see "Release binaries" under [Dev Environment](#dev-environment)).
 - **Structural** — the two `MODULE.bazel` patterns, which carry `datasourceTemplate`/`depNameTemplate`
@@ -660,14 +660,21 @@ package it is bumping:
 | --- | --- | --- | --- |
 | [`renovate-derived-files.yml`](.github/workflows/renovate-derived-files.yml) | `pyproject.toml`, `uv.lock`, `MODULE.bazel`, `.bazelversion`, `**/go.mod`, `go.work`, `.devcontainer/devcontainer.json` | `uv lock --upgrade`, then `go mod tidy` + `go work sync`, `bazel mod deps --lockfile_mode=update`, the base-image pin, and `devcontainer upgrade` | `uv.lock`, `MODULE.bazel.lock`, `.devcontainer/Dockerfile` (the base-image pin), the touched `go.mod`/`go.sum` + `go.work.sum`, `.devcontainer/devcontainer-lock.json` |
 
+What it re-runs is the composite action
+[`.github/actions/regenerate-derived-files/`](.github/actions/regenerate-derived-files/action.yml),
+which takes the changed paths, regenerates what they made stale in the checked-out tree, and returns
+the files that moved. It commits nothing, so any job that changes a manifest can call it before its
+own commit. Upgrading Python's transitive dependencies is opt-in there, and this workflow opts in;
+the default is a plain `uv lock`.
+
 The Go step runs before the Bazel step, because `MODULE.bazel.lock` records what the Go module files
 resolve to. The Bazel step runs when `MODULE.bazel`, `.bazelversion`, a `go.mod` or `go.work`
 changes. A Python change does not run it: Bazel reads `uv.lock` directly and records nothing about
-it in its own lock. The base-image pin is re-derived after the Bazel step, and only when
-`MODULE.bazel` or `.bazelversion` changed. Every refresh lands in a single commit, and a step that
-fails — a bump uv cannot resolve, a `go mod tidy` that cannot settle — fails the job with nothing
-committed. "Renovate auto-commit helper" in [`.claude/CLAUDE.md`](.claude/CLAUDE.md) has the
-reasoning.
+it in its own lock. The base-image pin is re-derived after the Bazel step, when `MODULE.bazel`,
+`.bazelversion` or the base image's own source changed; Renovate moves only the first two. Every
+refresh lands in a single commit, and a step that fails — a bump uv cannot resolve, a `go mod tidy`
+that cannot settle — fails the job with nothing committed. "Renovate auto-commit helper" in
+[`.claude/CLAUDE.md`](.claude/CLAUDE.md) has the reasoning.
 
 A devcontainer feature bump gets built twice by design: the helper's commit adds
 `devcontainer-lock.json`, which matches the `^\.devcontainer/` filter in

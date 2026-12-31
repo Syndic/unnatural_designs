@@ -3,38 +3,16 @@ name: Renovate — re-derive lock files
 # Renovate bumps the manifests (MODULE.bazel, pyproject.toml, go.mod, devcontainer.json) and
 # leaves the files derived from them behind: it does not run `bazel mod deps` (Mend-hosted
 # Renovate gates it behind its `allowedUnsafeExecutions` allowlist), `go mod tidy`,
-# `go work sync` or `devcontainer upgrade`. Without this workflow those PRs land with stale
-# derived files, and the committed copies drift further out of date over time.
+# `go work sync` or `devcontainer upgrade`. This settles them on the PR, in one commit.
 #
 # uv.lock is the one lock Renovate does update itself, and it is refreshed here anyway: Renovate
-# moves only the package it is bumping, and `uv lock --upgrade` brings every transitive
-# dependency along in the same PR.
+# moves only the package it is bumping, and the upgrade below brings every transitive dependency
+# along in the same PR.
 #
-# The refreshes live in one workflow for two reasons. One pair is *ordered*: MODULE.bazel.lock's
-# `facts` derive from the Go module files, so the Go tidy/sync must settle before
-# `bazel mod deps` regenerates it. And every derived file has to land in ONE commit — a grouped
-# PR can bump Go, Python and Bazel together, and two workflows committing separately would race
-# the `expectedHeadOid` the atomic mutation needs. Full rationale in the doc pointer below.
-#
-# The steps run in this order:
-#   1. Classify which manifests the PR touched, so a Bazel-only PR skips uv setup.
-#   2. Python: `uv lock --upgrade` when a pyproject.toml or uv.lock moved. A bump uv cannot
-#      resolve fails the step, and so the job, before anything is committed.
-#   3. Go: `go mod tidy` per workspace member, then `go work sync`, when a go.mod/go.work
-#      moved. Renovate's `go get` bumps go.mod/go.sum but never tidies (opt-in) or syncs
-#      (vendor-only in Renovate), so the indirect block and go.work.sum are left stale; this
-#      settles them.
-#   4. Bazel: `bazel mod deps --lockfile_mode=update` when MODULE.bazel, .bazelversion or a
-#      go.mod/go.work moved, then the devcontainer base-image pin when MODULE.bazel or
-#      .bazelversion did. A Python change does not reach this: pip.parse reads uv.lock itself
-#      and records nothing about it in MODULE.bazel.lock.
-#   5. Devcontainer: `devcontainer upgrade` when devcontainer.json moved — see .claude/CLAUDE.md
-#      ".devcontainer plumbing and feature pins" for why the lock restales wholesale.
-#   6. Commit every derived file in a single commit.
-#
-# The path classification is a Python script under test
-# (`//meta/scripts/path_classification:test_classify_changed_paths`). The order and conditions
-# of the steps are held by `//meta/scripts/derived_files:test_renovate_derived_files_workflow`.
+# What is regenerated, when and in what order is .github/actions/regenerate-derived-files. This
+# workflow says what changed and commits the result, in ONE commit: a grouped PR can bump Go, Python
+# and Bazel together, and separate commits would race the `expectedHeadOid` the mutation needs.
+# `//meta/scripts/derived_files:test_renovate_derived_files_workflow` holds this half.
 #
 # See .claude/CLAUDE.md "Renovate auto-commit helper" for the broader rationale.
 
@@ -86,175 +64,36 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.head_ref }}
-          # Need the base ref reachable so the classify step can diff against it. Shallow
-          # checkout (the default) only fetches the head commit.
+          # The diff below needs the merge base, which a shallow checkout (the default) lacks.
           fetch-depth: 0
           persist-credentials: false
 
-      # The meta/scripts modules this job runs via bare `python3` are written for the repo's pinned
-      # language level — ruff enforces it via `requires-python`, including 3.14-only syntax like
-      # PEP 758's parenthesis-less `except`. The runner's stock python3 lags it and SyntaxErrors,
-      # so read //:.python-version the same way ci.yml / security.yml do.
+      # The meta/scripts modules need the repo's pinned language level.
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version-file: .python-version
 
-      # Classify what this PR changed into `python` / `bazel` / `go` / `devcontainer` outputs. The
-      # three-dot diff lives in the script; which paths are in each set, and why, lives in
-      # meta/scripts/path_classification/path_classification_pattern_sets.py. `bazel` is shared with
-      # the devcontainer workflow's base-image set, which keeps re-deriving the pin and publishing
-      # the image in step.
-      - name: Classify changed manifests
-        id: changed
+      - name: List what the PR changed
+        id: diff
         env:
           BASE_REF: ${{ github.base_ref }}
-        run: |
-          python3 -m meta.scripts.path_classification.classify_changed_paths \
-            --base "origin/${BASE_REF}" \
-            --emit python \
-            --emit bazel \
-            --emit go \
-            --emit devcontainer
+        run: >-
+          python3 -m meta.scripts.path_classification.list_changed_paths
+          --base "origin/${BASE_REF}"
 
-      # ── Python: re-resolve uv.lock ─────────────────────────────────────────────────
-      # `--upgrade` rather than a plain `uv lock`: the direct dependencies are pinned exactly in
-      # pyproject.toml, so the only thing an upgrade can move is the transitive set, and moving
-      # it here is the point — a direct bump arrives with the transitive releases that are
-      # current when it is made. Renovate's lock maintenance (renovate.json) covers the
-      # stretches with no direct bump; the two overlap on purpose.
-      #
-      # A bump uv cannot resolve exits non-zero, which fails the job before the commit step.
-      # The PR is then also held by ci.yml's `Module completeness check`, whose
-      # `uv lock --check` fails a lock that does not satisfy its manifest.
-
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        if: steps.changed.outputs.python == 'true'
-
-      - name: Re-resolve uv.lock
-        if: steps.changed.outputs.python == 'true'
-        run: uv lock --upgrade
-
-      # ── Go: tidy each module and sync the workspace ───────────────────────────────
-      # Renovate's gomod manager runs `go get`, which bumps go.mod/go.sum but never
-      # `go mod tidy` (opt-in) or `go work sync` (vendor-only in Renovate) — so the indirect
-      # block and go.work.sum are left stale. We tidy each workspace member,
-      # then sync once; both target lists come from go.work via go_derived_files.py, so a new
-      # module is picked up without touching this workflow. A tidy that fails on a genuinely
-      # inconsistent bump fails the job — the right signal that the PR isn't mergeable as-is.
-      #
-      # BEFORE the Bazel lock refresh below, never after: a tidy that changes go.mod changes the
-      # module versions `go_deps` records in MODULE.bazel.lock.
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        if: steps.changed.outputs.go == 'true'
+      - name: Regenerate the derived files
+        id: regenerate
+        uses: ./.github/actions/regenerate-derived-files
         with:
-          go-version-file: go.work
-          # No module cache: this is a metadata-only tidy, not a build, so the cache would save
-          # little and a workspace cache-dependency-path is the only thing it needs configured.
-          cache: false
+          changed-paths: ${{ steps.diff.outputs.paths }}
+          upgrade-python-transitives: true
 
-      - name: Tidy Go modules and sync the workspace
-        id: gotidy
-        if: steps.changed.outputs.go == 'true'
-        run: |
-          set -euo pipefail
-          while IFS= read -r mod; do
-            echo "::group::go mod tidy (${mod})"
-            (cd "${mod}" && go mod tidy)
-            echo "::endgroup::"
-          done < <(python3 -m meta.scripts.derived_files.go_derived_files --what modules)
-          go work sync
-          # Hand the commit step the exact derived-file set (each module's go.mod/go.sum plus
-          # go.work.sum); the action diff-checks each and commits only what tidy/sync moved.
-          {
-            echo "files<<EOF"
-            python3 -m meta.scripts.derived_files.go_derived_files --what files
-            echo "EOF"
-          } >> "${GITHUB_OUTPUT}"
-
-      # ── Bazel: regenerate MODULE.bazel.lock against the settled Go files ───────────
-
-      # Plain bazelisk install — no remote cache needed for `bazel mod deps`, which only
-      # resolves module versions and writes the lock file. Avoids the BuildBuddy key
-      # plumbing the main `setup-bazel-remote` composite action requires.
-      #
-      # The two caches hold what `bazel mod deps` downloads. `disk-cache` would add nothing to
-      # it: that caches action outputs, and `mod deps` runs no actions.
-      #
-      # bazelisk reads the checked-out .bazelversion, so a version bump regenerates the lock with
-      # the bumped bazel.
-      - uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab # 0.19.2
-        if: &lock-refresh steps.changed.outputs.bazel == 'true' || steps.changed.outputs.go == 'true'
-        with:
-          bazelisk-cache: true
-          repository-cache: true
-
-      - name: Re-update MODULE.bazel.lock
-        if: *lock-refresh
-        run: bazel mod deps --lockfile_mode=update
-
-      # ── Devcontainer base image: re-derive the consumer's pin ─────────────────────
-      # The shared base image is assembled from MODULE.bazel's `devcontainers_base_debian` pull,
-      # so a bump there changes the digest .devcontainer/Dockerfile pins. That digest is knowable
-      # here rather than after publishing: the build is reproducible, and `oci_push` publishes the
-      # exact index Bazel built. //.devcontainer:test_base_image_pin is the matching check.
-      #
-      # AFTER the lock refresh above, so the image is built against the settled lock.
-      #
-      # `--config=local` because this job deliberately carries no BuildBuddy key (see the
-      # setup-bazel note above), and the default config points every action at a cache it cannot
-      # authenticate to. The image is two shell scripts over a pulled base; building it cold is
-      # cheaper than the round trip.
-      - name: Re-derive the devcontainer base-image pin
-        if: steps.changed.outputs.bazel == 'true'
-        run: |
-          bazel build --config=local //meta/devcontainer_base:image
-          python3 -m meta.scripts.derived_files.sync_base_image_pin
-
-      # ── Devcontainer: re-resolve the feature lock ─────────────────────────────────
-      # Renovate bumps the feature references in devcontainer.json but cannot regenerate the lock
-      # they resolve to (it is not a manager's file at all) — same position MODULE.bazel.lock is
-      # in. `devcontainer upgrade` needs no Docker: it resolves feature metadata straight from the
-      # OCI registry, so this costs an npm install and seconds, not a container build.
-
-      # The CLI version is pinned and Renovate-tracked, so pin the Node it runs on too — same
-      # reasoning as the setup-python above, where runner drift broke the scripts outright.
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: steps.changed.outputs.devcontainer == 'true'
-        with:
-          # renovate: datasource=node-version depName=node
-          node-version: "26.15.1"
-
-      # `--ignore-scripts` because nothing here needs them: the package publishes no install
-      # script (`hasInstallScript` is absent on the registry entry), so this is free hardening on
-      # a public-registry install.
-      - name: Install the devcontainer CLI
-        if: steps.changed.outputs.devcontainer == 'true'
-        env:
-          # renovate: datasource=npm depName=@devcontainers/cli
-          DEVCONTAINER_CLI_VERSION: "0.93.0"
-        run: npm install -g --ignore-scripts "@devcontainers/cli@${DEVCONTAINER_CLI_VERSION}"
-
-      - name: Re-resolve the devcontainer feature lock
-        if: steps.changed.outputs.devcontainer == 'true'
-        run: devcontainer upgrade --workspace-folder .
-
-      # ── Commit ───────────────────────────────────────────────────────────────────
-      # One commit for every derived file. The composite action diff-checks each path
-      # independently and skips the unchanged ones, so a Bazel-only PR commits only
-      # MODULE.bazel.lock; if nothing changed at all (e.g. a re-run on an already-settled
-      # PR) the whole step is a clean no-op. The Go paths come from the gotidy step's output
-      # (empty when the PR touched no go.mod); the action ignores the resulting blank lines.
-
+      # A clean no-op when nothing was stale, e.g. a re-run on an already-settled PR.
       - name: Commit re-derived lock files
         uses: ./.github/actions/commit-file-via-app
         with:
           client-id: ${{ vars.RENOVATE_HELPER_CLIENT_ID }}
           private-key: ${{ secrets.RENOVATE_HELPER_PRIVATE_KEY }}
           branch: ${{ github.head_ref }}
-          file-paths: |
-            uv.lock
-            MODULE.bazel.lock
-            .devcontainer/Dockerfile
-            .devcontainer/devcontainer-lock.json
-            ${{ steps.gotidy.outputs.files }}
+          file-paths: ${{ steps.regenerate.outputs.changed-files }}
           commit-message: "chore(deps): re-derive lock files"

@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Classify a PR/push's changed files into named boolean outputs for GitHub Actions.
+"""Classify changed files into named boolean outputs for GitHub Actions.
 
-Diff the changes a branch introduced, test each changed path against a named pattern set, and emit
-one `<name>=true|false` per set to `$GITHUB_OUTPUT` so later steps can gate on it. The sets live in
-`path_classification_pattern_sets.py`; callers name the ones they want. Used by
-renovate-derived-files.yml, devcontainer.yml and commit-file-via-app-selftest.yml.
+Test each changed path against a named pattern set, and emit one `<name>=true|false` per set to
+`$GITHUB_OUTPUT` so later steps can gate on it. The sets live in
+`path_classification_pattern_sets.py`; callers name the ones they want. The changed paths are
+either what a branch introduced (`--base`; devcontainer.yml and commit-file-via-app-selftest.yml)
+or a list on stdin (`--paths-from-stdin`; the regenerate-derived-files action, whose caller's
+changes may be uncommitted).
 
 Three decisions live here so every caller inherits them:
 
@@ -13,27 +15,25 @@ Three decisions live here so every caller inherits them:
     misclassify a PR the moment `main` picked up an unrelated change.
   - **Branch-creation short-circuit.** A branch-creating push has an all-zero base SHA that no
     diff can resolve; treat it as "everything changed" rather than silently skipping.
-  - **The sets are shared, not passed in.** They used to arrive as `--rule name=regex`
-    arguments, which meant each caller wrote its own copy and the sets that had to agree agreed
-    only by review. The module is now the single definition and callers select from it.
+  - **The sets are shared, not passed in.** The module is the single definition and callers select
+    from it by name, so two callers that have to agree cannot differ.
 
 Pure functions carry the logic and the tests exercise them without git or the Actions
 environment.
 
 Usage:
-  python3 -m meta.scripts.path_classification.classify_changed_paths --base <ref-or-sha> \\
-    --emit <name> [--emit <name> ...]
+  python3 -m meta.scripts.path_classification.classify_changed_paths \\
+    (--base <ref-or-sha> | --paths-from-stdin) --emit <name> [--emit <name> ...]
 """
 
 from __future__ import annotations
 
 import argparse
-import os
 import re
 import subprocess
 import sys
 
-from meta.scripts.common import shell
+from meta.scripts.common import shell, step_outputs
 from meta.scripts.path_classification.path_classification_pattern_sets import SETS
 
 # git's null object: an all-zero object id, delivered as `github.event.before` on the push
@@ -51,6 +51,11 @@ MODULE = "meta.scripts.path_classification.classify_changed_paths"
 def is_branch_creation(base: str) -> bool:
     """True if `base` is git's all-zero null oid (a branch-creating push has no real base)."""
     return bool(_NULL_OID_RE.match(base))
+
+
+def listed_paths(text: str) -> list[str]:
+    """The paths in a newline-separated list, without the blank lines a caller's quoting leaves."""
+    return [line for line in text.splitlines() if line.strip()]
 
 
 def classify(files: list[str], sets: dict[str, tuple[str, ...]]) -> dict[str, bool]:
@@ -107,10 +112,10 @@ def format_outputs(result: dict[str, bool]) -> str:
     return "".join(f"{name}={'true' if hit else 'false'}\n" for name, hit in result.items())
 
 
-# ── I/O wrappers (thin shells around subprocess + file I/O) ───────────────────
+# ── I/O wrapper (a thin shell around subprocess) ──────────────────────────────
 
 
-def _git_changed_files(base: str) -> list[str]:
+def git_changed_files(base: str) -> list[str]:
     """Return the files this branch changed vs `base`, using a three-dot (merge-base) diff."""
     out = subprocess.run(
         ["git", "diff", "--name-only", f"{base}...HEAD", "--"],
@@ -118,17 +123,7 @@ def _git_changed_files(base: str) -> list[str]:
         text=True,
         check=True,
     ).stdout
-    return [line for line in out.splitlines() if line]
-
-
-def _emit_github_output(text: str) -> None:
-    """Append step outputs to $GITHUB_OUTPUT; print to stderr if unset (local invocation)."""
-    path = os.environ.get("GITHUB_OUTPUT")
-    if not path:
-        print(f"GITHUB_OUTPUT not set; would emit:\n{text}", file=sys.stderr, end="")
-        return
-    with open(path, "a", encoding="utf-8") as f:
-        f.write(text)
+    return listed_paths(out)
 
 
 # ── Driver ────────────────────────────────────────────────────────────────────
@@ -136,7 +131,14 @@ def _emit_github_output(text: str) -> None:
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--base", required=True, help="Base ref or SHA to diff HEAD against.")
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--base", help="Base ref or SHA to diff HEAD against.")
+    source.add_argument(
+        "--paths-from-stdin",
+        action="store_true",
+        help="Read the changed paths from stdin, one per line and relative to the repo root. An "
+        "empty list is refused.",
+    )
     parser.add_argument(
         "--emit",
         action="append",
@@ -154,19 +156,27 @@ def main(argv: list[str] | None = None) -> int:
 
     sets = select(args.emit)
 
-    if is_branch_creation(args.base):
+    if args.base is not None and is_branch_creation(args.base):
         print(f"Base {args.base} is the null oid (branch creation); all sets treated as changed.")
         result = dict.fromkeys(sets, True)
     else:
-        files = _git_changed_files(args.base)
-        print(f"Changed vs {args.base}:")
+        if args.paths_from_stdin:
+            files = listed_paths(sys.stdin.read())
+            if not files:
+                # A caller wired to a misspelled output lists nothing, and every set would then read
+                # `false` and turn its steps off. A diff can be empty; a list has no reason to be.
+                raise SystemExit("no changed paths listed on stdin")
+            print("Changed, as listed on stdin:")
+        else:
+            files = git_changed_files(args.base)
+            print(f"Changed vs {args.base}:")
         print("".join(f"  {f}\n" for f in files) or "  (none)\n", end="")
         result = classify(files, sets)
 
     output = format_outputs(result)
     print("Classification:")
     print("".join(f"  {line}\n" for line in output.splitlines()), end="")
-    _emit_github_output(output)
+    step_outputs.emit(output)
     return 0
 
 

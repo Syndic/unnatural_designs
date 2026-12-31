@@ -18,9 +18,9 @@ exports_files([
     # //meta/scripts/tree_checks:test_check_python_version so its sweep over the repo's real YAML
     # compares against the same value CI does.
     ".python-version",
-    # Renovate's config, read by //meta/scripts/renovate:test_renovate_grouping — one grouping rule
-    # is correct only while it sits after the catch-all, and a reorder breaks it with no error. Also
-    # by //.devcontainer:test_devcontainer_config, which checks its managers read every pin.
+    # Renovate's config, read by the tests in //meta/scripts/renovate and by
+    # //.devcontainer:test_devcontainer_config. A mistake in it fails silently: Renovate groups
+    # differently, or stops moving a pin, and reports nothing.
     "renovate.json",
     # The generated lock file, read by //meta/scripts/scan_completeness:test_semgrep_budget:
     # Semgrep's per-rule budget was sized against this file's size, and it grows on ordinary

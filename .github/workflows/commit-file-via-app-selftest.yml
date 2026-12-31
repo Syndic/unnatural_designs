@@ -9,9 +9,8 @@ name: Self-test — commit-file-via-app
 #   2. no changed files is a clean no-op — the branch tip does not move;
 #   3. given several paths of which only some changed, only the changed ones are committed.
 #
-# Case 3 is the shape `renovate-derived-files.yml` hits on most runs: it passes `uv.lock`,
-# `MODULE.bazel.lock` and more in one invocation, and a Bazel-only PR moves only the second. The
-# scratch branch is deleted even on failure.
+# Case 3 is what lets a caller list every path it may have changed. The scratch branch is deleted
+# even on failure.
 #
 # `Action self-test` is a required status check, so the workflow always runs and always reports,
 # for a PR whatever branch it targets, and the path filtering happens in the job. See

@@ -1,0 +1,153 @@
+name: Regenerate derived files
+description: >-
+  Regenerates every derived file the given changes made stale, in the caller's workspace, and lists
+  the ones that changed. Commits nothing. The caller checks out the tree first, and may leave its
+  own changes uncommitted.
+
+# A composite action rather than a reusable workflow, which would regenerate on a runner of its own
+# and leave its caller nothing to commit.
+#
+# The order is load-bearing: Go settles before the MODULE.bazel.lock refresh, which settles before
+# the base image is built. A step that fails fails the action, so the caller commits nothing.
+# `//meta/scripts/derived_files:test_regenerate_derived_files_action` holds the order and what each
+# change runs; .claude/CLAUDE.md "Renovate auto-commit helper" has the reasoning.
+
+inputs:
+  changed-paths:
+    description: >-
+      What changed, as newline-separated paths relative to the repo root. Nothing is read from git,
+      so a change the caller has not committed counts as long as it is listed. An empty list is
+      refused.
+    required: true
+  upgrade-python-transitives:
+    description: >-
+      `true` moves Python's transitive dependencies to their newest releases when a Python manifest
+      changed. `false` keeps every locked version the manifests still allow.
+    required: false
+    default: "false"
+
+outputs:
+  changed-files:
+    description: >-
+      The derived files that now differ from the git index, newline-separated and relative to the
+      repo root, as `commit-file-via-app`'s `file-paths` takes them. Empty when nothing was stale.
+    value: ${{ steps.regenerated.outputs.files }}
+
+runs:
+  using: composite
+  steps:
+    # Any other value would match neither `uv lock` step below, and leave uv.lock stale.
+    - name: Refuse an upgrade-python-transitives that is neither true nor false
+      if: inputs.upgrade-python-transitives != 'true' && inputs.upgrade-python-transitives != 'false'
+      shell: bash
+      run: exit 1
+
+    # The meta/scripts modules need the repo's pinned language level; the runner's stock python3
+    # lags it and fails on their syntax.
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version-file: .python-version
+
+    # Which paths are in each set, and why, is in
+    # meta/scripts/path_classification/path_classification_pattern_sets.py. The classifier is what
+    # refuses an empty list; GitHub does not enforce `required`.
+    - name: Classify the changed paths
+      id: changed
+      shell: bash
+      env:
+        CHANGED_PATHS: ${{ inputs.changed-paths }}
+      run: |
+        python3 -m meta.scripts.path_classification.classify_changed_paths \
+          --paths-from-stdin \
+          --emit python \
+          --emit go \
+          --emit bazel \
+          --emit base \
+          --emit devcontainer \
+          <<< "${CHANGED_PATHS}"
+
+    # ── Python: uv.lock ──────────────────────────────────────────────────────────────
+    # A plain `uv lock` still records a changed project version. A manifest uv cannot resolve fails
+    # here.
+    - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      if: steps.changed.outputs.python == 'true'
+
+    - name: Re-resolve uv.lock
+      if: steps.changed.outputs.python == 'true' && inputs.upgrade-python-transitives == 'false'
+      shell: bash
+      run: uv lock
+
+    - name: Re-resolve uv.lock, upgrading the transitive dependencies
+      if: steps.changed.outputs.python == 'true' && inputs.upgrade-python-transitives == 'true'
+      shell: bash
+      run: uv lock --upgrade
+
+    # ── Go: tidy each module, then sync the workspace ────────────────────────────────
+    - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      if: steps.changed.outputs.go == 'true'
+      with:
+        go-version-file: go.work
+        # A tidy is metadata only, so a module cache would save little.
+        cache: false
+
+    - name: Tidy Go modules and sync the workspace
+      if: steps.changed.outputs.go == 'true'
+      shell: bash
+      run: python3 -m meta.scripts.derived_files.go_derived_files
+
+    # ── Bazel: MODULE.bazel.lock, then the base-image pin ────────────────────────────
+    # Plain bazelisk rather than `setup-bazel-remote`: `bazel mod deps` runs no actions and the
+    # image is cheap to build cold, so neither is worth a BuildBuddy key. `base` holds all of
+    # `bazel`, so this covers every step below that runs Bazel. bazelisk reads the checked-out
+    # .bazelversion, so a Bazel bump writes the lock in the new version's format.
+    - uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab # 0.19.2
+      if: steps.changed.outputs.base == 'true' || steps.changed.outputs.go == 'true'
+      with:
+        bazelisk-cache: true
+        repository-cache: true
+
+    - name: Refresh MODULE.bazel.lock
+      if: steps.changed.outputs.bazel == 'true' || steps.changed.outputs.go == 'true'
+      shell: bash
+      run: bazel mod deps --lockfile_mode=update
+
+    # `--config=local` because the default config points every action at a cache this job carries no
+    # key for.
+    - name: Build the devcontainer base image
+      if: steps.changed.outputs.base == 'true'
+      shell: bash
+      run: bazel build --config=local //meta/devcontainer_base:image
+
+    - name: Re-derive the devcontainer base-image pin
+      if: steps.changed.outputs.base == 'true'
+      shell: bash
+      run: python3 -m meta.scripts.derived_files.sync_base_image_pin
+
+    # ── Devcontainer: the feature lock ───────────────────────────────────────────────
+    # `devcontainer upgrade` reads feature metadata from the OCI registry, so it needs no Docker.
+    # The CLI is pinned, so the Node it runs on is too.
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      if: steps.changed.outputs.devcontainer == 'true'
+      with:
+        # renovate: datasource=node-version depName=node
+        node-version: "26.15.1"
+
+    # `--ignore-scripts`: the package publishes no install script, so this is free hardening.
+    - name: Install the devcontainer CLI
+      if: steps.changed.outputs.devcontainer == 'true'
+      shell: bash
+      env:
+        # renovate: datasource=npm depName=@devcontainers/cli
+        DEVCONTAINER_CLI_VERSION: "0.93.0"
+      run: npm install -g --ignore-scripts "@devcontainers/cli@${DEVCONTAINER_CLI_VERSION}"
+
+    - name: Re-resolve the devcontainer feature lock
+      if: steps.changed.outputs.devcontainer == 'true'
+      shell: bash
+      run: devcontainer upgrade --workspace-folder .
+
+    # ── Report ───────────────────────────────────────────────────────────────────────
+    - name: List the derived files that changed
+      id: regenerated
+      shell: bash
+      run: python3 -m meta.scripts.derived_files.changed_derived_files

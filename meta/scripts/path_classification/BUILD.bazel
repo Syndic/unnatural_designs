@@ -84,6 +84,7 @@ py_library(
     deps = [
         ":path_classification_pattern_sets_lib",
         "//meta/scripts/common:shell_lib",
+        "//meta/scripts/common:step_outputs_lib",
     ],
 )
 
@@ -94,6 +95,7 @@ py_binary(
     deps = [
         ":path_classification_pattern_sets_lib",
         "//meta/scripts/common:shell_lib",
+        "//meta/scripts/common:step_outputs_lib",
     ],
 )
 
@@ -107,6 +109,27 @@ py_test(
         # Direct: TestSelect resolves caller names against the real sets, since resolving them is
         # what `select` does. It asserts nothing about their contents.
         ":path_classification_pattern_sets_lib",
+    ],
+)
+
+py_library(
+    name = "list_changed_paths_lib",
+    srcs = ["list_changed_paths.py"],
+    visibility = ["//meta/scripts:__subpackages__"],
+    deps = [
+        ":classify_changed_paths_lib",
+        "//meta/scripts/common:step_outputs_lib",
+    ],
+)
+
+py_test(
+    name = "test_list_changed_paths",
+    size = "small",
+    srcs = ["test_list_changed_paths.py"],
+    main = "test_list_changed_paths.py",
+    deps = [
+        ":list_changed_paths_lib",
+        "//meta/scripts/common:step_shell_lib",
     ],
 )
 

@@ -264,17 +264,16 @@ a second consumer to agree with, so neither earns the cost of self-gating, which
 commit. The rationale for each set lives beside it — this section carries only what is invisible
 from there:
 
-- **`BASE` is the publish gate; the pin is re-derived by whichever of three callers matches the
-  source of the change.** `devcontainer.yml` gates publishing a new base image on `BASE`. For the
-  pin: the `base-image-pin` pre-commit hook gates on `BASE`, so a human edit to the image's own
-  source re-pins in the same commit; `renovate-derived-files.yml` gates on `BAZEL`, because the
-  manifests are the only part of `BASE` Renovate can move — its `paths:` trigger does not include
-  the image source, and the pin itself is `enabled: false` in `renovate.json`; and
-  `//.devcontainer:test_base_image_pin` fails a commit that ran neither. So `BASE ⊃ BAZEL` is not a
-  gap on the publish-without-repinning side — the extra members are exactly the paths only a human
-  edit reaches, and the hook covers them. What the containment buys is the other direction: a path
-  that re-derives the pin must also trigger a publish, or the bump writes a digest no job pushes.
-  `CHANGED` splats `BASE` splats `BAZEL`, so the containment holds by construction.
+- **`BASE` is both the publish gate and what re-derives the pin.** `devcontainer.yml` gates
+  publishing a new base image on it. The pin is re-derived on it by whichever caller matches the
+  source of the change: the `base-image-pin` pre-commit hook for a human edit, so it re-pins in the
+  same commit, and the `regenerate-derived-files` action for automation. A commit that ran neither
+  fails `//.devcontainer:test_base_image_pin`. One set, because a path that re-derives the pin must
+  also trigger a publish, or the bump writes a digest no job pushes. Renovate moves only the
+  `BAZEL` part of it: `renovate-derived-files.yml`'s `paths:` trigger does not include the image
+  source, and the pin itself is `enabled: false` in `renovate.json`. The action's
+  `MODULE.bazel.lock` refresh stays on `BAZEL` or `GO`, since nothing else in `BASE` restales that
+  lock.
 - **A set covers the module that defines it, because a check's effective domain is part of its
   logic.** Dropping a pattern leaves the subject of the check untouched and changes the check's
   *answer*: the run that would have failed stands down instead, and the PR goes green having
@@ -463,19 +462,26 @@ configuration that runs CodeQL with no workflow file in the repo. Load-bearing f
 behind — Renovate does not run `bazel mod deps` (Mend-hosted Renovate's `allowedUnsafeExecutions`
 gate), `go mod tidy`/`go work sync` or `devcontainer upgrade`, and updates `uv.lock` only for the
 package it is bumping — and commits them back to the PR via a dedicated GitHub App, the
-`Renovate helper`. Load-bearing facts:
+`Renovate helper`. The regeneration itself is the composite action
+`.github/actions/regenerate-derived-files`, which knows nothing about Renovate, so any job that
+changes a manifest can call it. Load-bearing facts:
 
+- **The action regenerates; its caller says what changed and commits.** The caller passes the
+  changed paths rather than a base ref, because a caller that regenerates before it commits has no
+  committed diff to read. The workflow passes its PR's three-dot diff. The action returns the
+  derived files that moved, and a step that fails fails it, so its caller commits nothing.
+  `//meta/scripts/derived_files:test_regenerate_derived_files_action` plays the action and holds
+  what each change runs and in what order;
+  `//meta/scripts/derived_files:test_renovate_derived_files_workflow` holds the workflow's half.
 - **Why an app, not `GITHUB_TOKEN`.** The commit goes through the `commit-file-via-app` action
   (see the section above), whose `createCommitOnBranch` mutation is web-flow-signed — satisfying
   branch protection — and is attributed to the app, so the push retriggers required status checks.
   A `GITHUB_TOKEN`-authored push suppresses downstream check runs; don't switch to it.
 - **Go before Bazel, one commit.** `MODULE.bazel.lock`'s `facts` record the version and `.mod` hash
-  of each Go module gazelle's `go_deps` needs. So the workflow settles the Go files (tidy/sync)
-  before regenerating `MODULE.bazel.lock` (`bazel mod deps`), and commits every derived file in one
-  mutation — separate workflows couldn't order the steps and would race on `expectedHeadOid`. A
-  `go.mod` or `go.work` change always triggers the Bazel refresh.
-  `//meta/scripts/derived_files:test_renovate_derived_files_workflow` holds the order and the
-  conditions.
+  of each Go module gazelle's `go_deps` needs. So the action settles the Go files (tidy/sync)
+  before regenerating `MODULE.bazel.lock` (`bazel mod deps`), and the workflow commits every derived
+  file in one mutation — separate workflows couldn't order the steps and would race on
+  `expectedHeadOid`. A `go.mod` or `go.work` change always triggers the Bazel refresh.
 - **Python is independent of the Bazel lock.** `pip.parse` reads `uv.lock` directly — every
   artifact's URL and hash come from it — so `MODULE.bazel.lock` records nothing about this repo's
   Python packages, and a Python change neither needs nor triggers the Bazel refresh. The pip
@@ -484,7 +490,11 @@ package it is bumping — and commits them back to the PR via a dedicated GitHub
   with a `rules_python` bump, which is a `MODULE.bazel` change. Some names there match ours
   (`requests`, `certifi`) only because twine depends on them too. The uv step shares the job only
   so a grouped PR settles in one commit.
-- **`uv lock --upgrade`, and it overlaps lock maintenance on purpose.** Direct dependencies are
+- **The helper opts in to `uv lock --upgrade`; the action's default is a plain `uv lock`.** An
+  upgrade ships transitive releases `main` never tested, which is right for a dependency PR and
+  wrong for a caller that only changed a project's version. A plain `uv lock` still records that
+  version.
+- **The upgrade overlaps lock maintenance on purpose.** Direct dependencies are
   pinned exactly in the root `pyproject.toml`, so an upgrade can move only the transitive set: a
   direct bump arrives with the transitive releases current when it is made. Renovate's lock
   maintenance (`pep621` only, in `renovate.json`) re-resolves between those PRs, so a transitive
@@ -497,25 +507,25 @@ package it is bumping — and commits them back to the PR via a dedicated GitHub
   shared `base` set `base-image-pin` gates on, so the hook rewrites the lock as a side effect of
   its `bazel build`; `bazel mod tidy` does the same, but only on a `go.mod`/`go.work`/`go.sum`
   change) or as ci.yml's `MODULE.bazel.lock freshness` job, which is the backstop for commits that
-  ran no hook. The workflow therefore triggers on `.bazelversion` and folds it into the same
-  `bazel` classification as `MODULE.bazel`: one output, one `bazel mod deps` refresh. bazelisk reads the checked-out
-  `.bazelversion`, so the regenerated lock is in the bumped version's format.
+  ran no hook. The workflow therefore triggers on `.bazelversion`, which is in the same
+  `bazel` set as `MODULE.bazel`: one output, one `bazel mod deps` refresh. bazelisk reads the
+  checked-out `.bazelversion`, so the regenerated lock is in the bumped version's format.
 - **Go tidy/sync rides the same commit.** Renovate's `go get` bumps `go.mod`/`go.sum` but never runs
   `go mod tidy` (opt-in) or `go work sync` (Renovate does it only when vendoring, which this repo
-  doesn't) — so the indirect block and `go.work.sum` are left stale. The workflow runs `go mod tidy`
-  in each `go.work` member, then `go work sync`, and adds the touched go.mod/go.sum plus
-  `go.work.sum` to the single commit. The tidy/sync target lists come from
-  `meta/scripts/derived_files/go_derived_files.py` (`--what modules|files`), which reads `go.work`'s
-  `use` directives — so a module added to the workspace is picked up with no workflow edit. A bump
+  doesn't) — so the indirect block and `go.work.sum` are left stale. The action runs `go mod tidy`
+  in each `go.work` member, then `go work sync`, and reports the touched go.mod/go.sum plus
+  `go.work.sum` with the rest. `meta/scripts/derived_files/go_derived_files.py` does both and reads
+  the members from `go.work`'s `use` directives — so a module added to the workspace is picked up
+  with no action edit. A bump
   `go mod tidy` can't settle fails the job.
   `MODULE.bazel` is *not* in this set — its `use_repo` tracks only direct imports, which a version
   bump leaves unchanged.
 - **The devcontainer base-image pin rides it too.** `.devcontainer/Dockerfile`'s `FROM` digest is
   derived from `//meta/devcontainer_base:image`, which is assembled over the
-  `devcontainers_base_debian` pull — so a `MODULE.bazel` bump restales it. The workflow rebuilds the
+  `devcontainers_base_debian` pull — so a `MODULE.bazel` bump restales it. The action rebuilds the
   image and rewrites the pin (`meta/scripts/derived_files/sync_base_image_pin.py`) *after* `bazel
-  mod deps`, so the image is built against the settled lock. Runs `--config=local`, since this job
-  carries no BuildBuddy key.
+  mod deps`, so the image is built against the settled lock. Runs `--config=local`, since the
+  action takes no BuildBuddy key.
 - **Devcontainer feature lock rides it too.** `devcontainer upgrade` reruns when
   `devcontainer.json` moves. It is *independent* of the ordering above and shares the job only so a
   grouped PR settles in one `expectedHeadOid` mutation. Needs no Docker (OCI metadata only), so the
@@ -646,10 +656,8 @@ What is local to this repo:
   image" in that README; `.devcontainer/test_devcontainer_config.py` asserts the couplings, because
   every wrong shape fails at container-build time or not at all.
 - **That pin is a derived file, not a dependency.** The digest is reproducible from source, so the
-  PR that changes the image carries the new pin. Three callers, one per source of change: the
-  `base-image-pin` pre-commit hook for our edits, this workflow for Renovate's, and
-  `//.devcontainer:test_base_image_pin` as the check under both — hooks are bypassable and the
-  workflow only fires for Renovate's own PRs. Renovate is configured to ignore the dep. The cost
+  PR that changes the image carries the new pin. `meta/scripts/derived_files/sync_base_image_pin.py`
+  rewrites it; its docstring lists the callers. Renovate is configured to ignore the dep. The cost
   is that a pin can name an image the registry doesn't have yet: on a base-editing branch, and on
   any branch that inherits the pin between a base-changing merge and `publish` pushing it, or
   after a publish that failed. CI answers it with a blocking base build and an advisory red (see

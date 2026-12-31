@@ -57,7 +57,7 @@
     },
     {
       "customType": "regex",
-      "managerFilePatterns": [ "/^\\.github/workflows/.*\\.ya?ml$/" ],
+      "managerFilePatterns": [ "/^\\.github/(?:workflows|actions)/.*\\.ya?ml$/" ],
       "matchStrings": [
         "#\\s*renovate:\\s*datasource=(?<datasource>[a-z-]+?)\\s+depName=(?<depName>\\S+?)\\s*\\n\\s*[A-Za-z0-9_-]+:\\s*\"(?<currentValue>[^\"]+)\""
       ]

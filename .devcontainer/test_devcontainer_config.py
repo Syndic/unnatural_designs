@@ -43,6 +43,7 @@ from pathlib import Path
 import yaml
 from meta.scripts.common.runfiles_root import RUNFILES_ROOT
 from meta.scripts.derived_files.sync_base_image_pin import pinned_digest
+from meta.scripts.renovate.custom_managers import extracted
 
 _HERE = RUNFILES_ROOT / ".devcontainer"
 _DEVCONTAINER_JSON = _HERE / "devcontainer.json"
@@ -503,19 +504,6 @@ class TestCiInstallsTheDevcontainerPins(unittest.TestCase):
                 self.assertEqual(literal.findall(text), [], f"{name} restates a version")
 
 
-def renovate_regex(pattern: str) -> re.Pattern:
-    """Compile one of renovate.json's `matchStrings` — JS named groups — as a Python regex."""
-    return re.compile(re.sub(r"\(\?<(?=[A-Za-z_])", "(?P<", pattern))
-
-
-class TestRenovateRegex(unittest.TestCase):
-    def test_named_groups_are_translated(self):
-        self.assertEqual(renovate_regex("(?<v>\\d+)").match("12").group("v"), "12")
-
-    def test_lookbehinds_are_left_alone(self):
-        self.assertIsNotNone(renovate_regex("(?<=a)(?<!b)(?<v>c)").search("ac"))
-
-
 class TestVerifiedReleaseDownloads(unittest.TestCase):
     """What the Dockerfile's own downloads must look like.
 
@@ -632,29 +620,22 @@ class TestVerifiedReleaseDownloads(unittest.TestCase):
                     self.assertNotRegex(split_flags(arguments)[1], r"\w+://|\bgit@")
 
     def test_renovate_reads_every_version_and_pin(self):
-        managers = [
-            renovate_regex(pattern)
-            for manager in self.renovate["customManagers"]
-            if "/^\\.devcontainer/Dockerfile$/" in manager["managerFilePatterns"]
-            for pattern in manager["matchStrings"]
-        ]
-        extracted = {
+        found = {
             (
                 m.groupdict().get("datasource"),
                 m.group("depName"),
                 m.group("currentValue"),
                 m.groupdict().get("currentDigest"),
             )
-            for regex in managers
-            for m in regex.finditer(self.dockerfile)
+            for m in extracted(self.renovate, ".devcontainer/Dockerfile", self.dockerfile)
         }
         for run in self.fetches:
             dep, tool, version = self.release(run)
             with self.subTest(tool=tool):
-                self.assertIn(("github-releases", dep, version, None), extracted)
+                self.assertIn(("github-releases", dep, version, None), found)
                 for arch in self._ARCHES:
                     digest = self.pin(dep, tool, version, arch)
-                    self.assertIn(("github-release-attachments", dep, version, digest), extracted)
+                    self.assertIn(("github-release-attachments", dep, version, digest), found)
 
 
 class TestLocalEnvParsing(unittest.TestCase):
