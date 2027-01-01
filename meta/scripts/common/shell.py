@@ -10,8 +10,9 @@ from pathlib import PurePosixPath
 OPERATOR_CHARS = frozenset(shlex.shlex(punctuation_chars=True).punctuation_chars)
 
 # The file descriptor a redirect names: a number that is a whole word and touches the redirect, as
-# in `2>`. In `2 >` the number is an argument, and in `2<(` it starts a word.
-_DESCRIPTOR_RE = re.compile(r"(?<![^\s();<>|&])\d+(?=[<>](?!\())")
+# in `2>`. In `2 >` the number is an argument, and in `2<(` it starts a word. The first branch takes
+# the `1` of `2>&1>out`, which is the target of `>&` and has to stay.
+_DESCRIPTOR_RE = re.compile(r"[<>]&\s*\d+|(?<![^\s();|&])(?P<fd>\d+)(?=[<>](?!\())")
 
 
 def tokenised_lines(script: str, keep: Callable[[str], object]) -> Iterator[tuple[str, list[str]]]:
@@ -35,9 +36,10 @@ def _lexable(line: str) -> str:
     """`line` up to its comment, if any, without its redirects' file descriptors."""
     masked, _ = _masked(line)
     line = line[: len(masked)]
-    for descriptor in reversed(list(_DESCRIPTOR_RE.finditer(masked))):
-        # The space keeps `;2>` two operators.
-        line = f"{line[: descriptor.start()]} {line[descriptor.end() :]}"
+    for match in _DESCRIPTOR_RE.finditer(masked):
+        if match["fd"]:
+            # Blanked rather than cut, which keeps `;2>` two operators and later offsets right.
+            line = line[: match.start()] + " " * len(match["fd"]) + line[match.end() :]
     return line
 
 
