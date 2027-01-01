@@ -55,7 +55,8 @@ runs:
           echo "EOF"
         } >> "${GITHUB_OUTPUT}"
 
-    - if: steps.diff.outputs.changed-paths != ''
+    - name: Commit the changed files
+      if: steps.diff.outputs.changed-paths != ''
       shell: bash
       env:
         GH_TOKEN: ${{ steps.app-token.outputs.token }}

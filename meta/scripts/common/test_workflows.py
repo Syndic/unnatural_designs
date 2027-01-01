@@ -25,6 +25,7 @@ from meta.scripts.common.workflows import (
     composite_action_files,
     job_condition,
     job_needs,
+    precommit_hooks,
     run_steps,
     step_containers,
     unrecognised_matrix_keys,
@@ -779,10 +780,57 @@ class TestRunSteps(unittest.TestCase):
         steps, _ = self._run_steps("jobs:\n  a:\n    steps:\n      - run: echo hi\n")
         self.assertEqual(len(steps), 1)
 
+    def test_a_step_is_placed_by_its_job_and_its_name_or_id(self):
+        steps, _ = self._run_steps("""\
+            jobs:
+              a:
+                steps:
+                  - {name: N, id: i, run: x}
+                  - {id: i2, run: x}
+              b:
+                steps:
+                  - run: x
+            """)
+        self.assertEqual([(s.job, s.name) for s in steps], [("a", "N"), ("a", "i2"), ("b", None)])
+
+    def test_an_actions_steps_are_placed_under_runs(self):
+        steps, _ = self._run_steps("runs:\n  steps:\n    - {id: i, run: x}\n")
+        self.assertEqual([(s.job, s.name) for s in steps], [("runs", "i")])
+
     def test_unparseable_yaml_is_reported(self):
         steps, problems = self._run_steps("runs: [\n")
         self.assertEqual(steps, [])
         self.assertTrue(problems)
+
+
+class TestPrecommitHooks(unittest.TestCase):
+    def _hooks(self, content: str):
+        with tempfile.TemporaryDirectory() as tmp:
+            return precommit_hooks(_write(Path(tmp), ".pre-commit-config.yaml", content))
+
+    def test_every_hook_with_an_entry(self):
+        hooks, problems = self._hooks("""\
+            repos:
+              - repo: local
+                hooks:
+                  - id: a
+                    entry: tool run
+                    args: [--x, [y]]
+              - repo: https://example.test/hooks
+                hooks:
+                  - id: no-entry
+                  - id: b
+                    entry: other
+            """)
+        self.assertEqual(problems, {})
+        self.assertEqual(
+            [tuple(h) for h in hooks],
+            [("a", "tool run", 5, ["--x", None]), ("b", "other", 11, [])],
+        )
+
+    def test_what_cannot_be_read_is_reported(self):
+        self.assertTrue(self._hooks("repos: [\n")[1])
+        self.assertTrue(self._hooks("repos: [{hooks: [{id: a, entry: [x]}]}]\n")[1])
 
 
 class TestStepContainers(unittest.TestCase):

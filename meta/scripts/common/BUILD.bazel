@@ -36,6 +36,24 @@ py_test(
     deps = [":shell_lib"],
 )
 
+# Visible to .devcontainer/ because its config test reads devcontainer.json with it.
+py_library(
+    name = "jsonc_lib",
+    srcs = ["jsonc.py"],
+    visibility = [
+        "//.devcontainer:__pkg__",
+        "//meta/scripts:__subpackages__",
+    ],
+)
+
+py_test(
+    name = "test_jsonc",
+    size = "small",
+    srcs = ["test_jsonc.py"],
+    main = "test_jsonc.py",
+    deps = [":jsonc_lib"],
+)
+
 py_library(
     name = "step_shell_lib",
     testonly = True,

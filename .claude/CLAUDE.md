@@ -42,6 +42,28 @@ disassemblers, firmware converters, Bluetooth probes, a camera light meter. Look
 writing a one-off tool, and add one there when it is worth keeping; the directory's README is its
 contract, and the one rule that matters elsewhere is that nothing released depends on it.
 
+## New logic is Python, not shell
+
+`Shell allowlist check` fails on any shell that
+[`shell_allowlist.py`](../meta/scripts/tree_checks/shell_allowlist.py) doesn't name. What it scans,
+and what it can't see, is `check_shell_allowlist.py`'s docstring.
+
+- **Acceptable shell is one command**, in a `run:`, a `runCmd` or a `devcontainer.json` lifecycle
+  command. A redirect or a `\` continuation is still one command. A second line, `&&`, `|`, `;`,
+  `$(…)` or a comment line is not, and neither is one command that hands a script to a shell, like
+  `bash -c '…'`. Multi-line `shell: python` is refused too, because inline Python can't be tested.
+- **Logic goes in a tested Python module** under `meta/scripts/`, which the step runs as
+  `python3 -m …`. Two commands with no logic between them are two steps. Python runs other programs
+  from an argv list, never through a shell.
+- **CI runs Python only where the job installs the version `//:.python-version` pins**, with
+  `setup-python` and `python-version-file`, so there is no older version to keep working on. What
+  would have to run on a runner's own Python stays shell. `semgrep` is the exception: it runs in
+  Semgrep's pinned image and uses the Python there.
+- **The allowlist is for shell that has to be shell.** A new entry goes in `PERMANENT` with its
+  reason, and is a decision for review. `PENDING` holds what predates the rule and only shrinks:
+  porting an entry's shell means deleting the entry, which the check enforces. A step is listed by
+  its job and name, so renaming one renames its entry.
+
 ## Documentation and test hygiene
 
 Documentation and tests are part of every task, not a separate follow-up step.

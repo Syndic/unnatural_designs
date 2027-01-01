@@ -20,6 +20,14 @@ def workspace_root() -> Path:
     return Path(result.stdout.strip())
 
 
+def tracked_files(root: Path) -> list[str]:
+    """Every path git tracks, relative to the repository root."""
+    result = subprocess.run(
+        ["git", "ls-files", "-z"], capture_output=True, text=True, check=True, cwd=root
+    )
+    return [path for path in result.stdout.split("\0") if path]
+
+
 def exit_status(errors: int) -> int:
     """Collapse a finding count to a pass/fail process status.
 

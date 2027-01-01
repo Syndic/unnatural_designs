@@ -294,7 +294,8 @@ jobs:
       # to main only (PRs build against the cache but don't publish). A main push built against
       # `devcontainer-base:ci` seeds a cache the next pinned builds miss; see "Consuming the
       # image" in meta/devcontainer_base/README.md.
-      - if: needs.changes.outputs.changed == 'true' || needs.changes.outputs.pin == 'unpublished'
+      - name: Build the devcontainer and smoke test it
+        if: needs.changes.outputs.changed == 'true' || needs.changes.outputs.pin == 'unpublished'
         uses: devcontainers/ci@513af61f4de4f75d37e4438f184ba4358f0fc1ca # v0.3.1900000450
         env:
           # The action has no build-arg input, so the override travels through
@@ -482,7 +483,8 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - run: |
+      - name: Push the shared base image
+        run: |
           set -euo pipefail
           bazel run --config=ci //meta/devcontainer_base:push -- \
             --tag latest --tag "sha-${GITHUB_SHA}"
