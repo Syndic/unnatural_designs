@@ -17,6 +17,9 @@ class CommandsTest(unittest.TestCase):
             with self.subTest(redirect=redirect):
                 self.assertEqual(self.read(f"run x {redirect} --a"), [["run", "x", "--a"]])
 
+    def test_a_number_before_a_redirect_is_kept(self):
+        self.assertEqual(self.read("run --timeout 15 > out.txt"), [["run", "--timeout", "15"]])
+
     def test_only_kept_lines_are_read(self):
         kept = commands("echo don't\nrun x", lambda line: "run" in line)
         self.assertEqual(list(kept), [["run", "x"]])

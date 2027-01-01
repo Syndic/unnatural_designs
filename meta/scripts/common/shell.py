@@ -9,26 +9,36 @@ from pathlib import PurePosixPath
 # metacharacters, which end a word as whitespace does.
 OPERATOR_CHARS = frozenset(shlex.shlex(punctuation_chars=True).punctuation_chars)
 
+# The file descriptor a redirect names: a number that is a whole word and touches the redirect, as
+# in `2>`. In `2 >` the number is an argument, and in `2<(` it starts a word.
+_DESCRIPTOR_RE = re.compile(r"(?<![^\s();<>|&])\d+(?=[<>](?!\())")
+
 
 def tokenised_lines(script: str, keep: Callable[[str], object]) -> Iterator[tuple[str, list[str]]]:
     """Each line of `script` that `keep` accepts, with its words.
 
     Tokenised as the shell would, by `shlex`: quotes are removed and `#` comments dropped.
-    Continuations are joined first, and an operator is a word of its own. Only kept lines are
+    Continuations are joined first, and an operator is a word of its own. The file descriptor a
+    redirect names is dropped, because as a word it would read as an argument. Only kept lines are
     tokenised, which keeps an unbalanced quote elsewhere in the script from mattering.
     """
     for line in script.replace("\\\n", " ").splitlines():
         if not keep(line):
             continue
-        lexer = shlex.shlex(_uncommented(line), posix=True, punctuation_chars=True)
+        lexer = shlex.shlex(_lexable(line), posix=True, punctuation_chars=True)
         lexer.whitespace_split = True
         lexer.commenters = ""
         yield line, list(lexer)
 
 
-def _uncommented(line: str) -> str:
-    """`line` up to its comment, if any."""
-    return line[: len(_masked(line)[0])]
+def _lexable(line: str) -> str:
+    """`line` up to its comment, if any, without its redirects' file descriptors."""
+    masked, _ = _masked(line)
+    line = line[: len(masked)]
+    for descriptor in reversed(list(_DESCRIPTOR_RE.finditer(masked))):
+        # The space keeps `;2>` two operators.
+        line = f"{line[: descriptor.start()]} {line[descriptor.end() :]}"
+    return line
 
 
 def _masked(text: str) -> tuple[str, str]:
@@ -165,14 +175,12 @@ def _takes_script(args: Iterator[str | None], *, here_string: bool) -> bool:
 
 
 def without_redirections(words: Sequence[str]) -> list[str]:
-    """`words` without each redirection: its operator, its target and its file descriptor."""
+    """`words`, from `tokenised_lines`, without each redirection's operator and target."""
     kept: list[str] = []
     remaining = iter(words)
     for word in remaining:
         if is_operator(word):
             next(remaining, None)
-            if kept and kept[-1].isdecimal():
-                kept.pop()
         else:
             kept.append(word)
     return kept

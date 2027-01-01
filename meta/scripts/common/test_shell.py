@@ -49,7 +49,23 @@ class TokenisedLinesTest(unittest.TestCase):
 
     def test_an_operator_is_a_word_of_its_own(self):
         ((_, words),) = tokenised_lines("a&&b 2>&1|c", lambda line: True)
-        self.assertEqual(words, ["a", "&&", "b", "2", ">&", "1", "|", "c"])
+        self.assertEqual(words, ["a", "&&", "b", ">&", "1", "|", "c"])
+
+    def test_only_a_number_that_names_a_file_descriptor_is_dropped(self):
+        for line, expected in (
+            ("run x 2> out", ["run", "x", ">", "out"]),
+            ("run x 2>&1 10<in", ["run", "x", ">&", "1", "<", "in"]),
+            ("run x;2>out y", ["run", "x", ";", ">", "out", "y"]),
+            ("run --timeout 15 > out", ["run", "--timeout", "15", ">", "out"]),
+            ("run x2> out", ["run", "x2", ">", "out"]),
+            ("run '2'> out", ["run", "2", ">", "out"]),
+            ("run \\2> out", ["run", "2", ">", "out"]),
+            ("run '2> out'", ["run", "2> out"]),
+            ("run 2<(x)", ["run", "2", "<(", "x", ")"]),
+        ):
+            with self.subTest(line=line):
+                ((_, words),) = tokenised_lines(line, lambda line: True)
+                self.assertEqual(words, expected)
 
 
 class IsOperatorTest(unittest.TestCase):
