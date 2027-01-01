@@ -210,12 +210,12 @@ def unresolved(module: str, root: Path) -> str | None:
 def _files_run(module: str, root: Path) -> list[Path] | None:
     """The files under `root` that importing `module` runs, or None if it is not there. A directory
     with no `__init__.py` is a package that runs nothing."""
-    path = root.joinpath(*module.split("."))
+    parts = module.split(".")
+    path = root.joinpath(*parts)
     own = path.with_suffix(".py")
     if not own.is_file() and not path.is_dir():
         return None
-    packages = [path, *path.parents]
-    inits = [package / "__init__.py" for package in packages[: packages.index(root)]]
+    inits = [root.joinpath(*parts[:n], "__init__.py") for n in range(1, len(parts) + 1)]
     return [file for file in (own, *inits) if file.is_file()]
 
 
