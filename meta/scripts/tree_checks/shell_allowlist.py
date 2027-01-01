@@ -2,10 +2,8 @@
 
 `where` is what a finding calls the occurrence: `shell script` for a whole file; the job and step
 name, or id, for a step (`runs` is a composite action's job); a hook or lifecycle command's name;
-and for Python, the function it is in.
-
-`PENDING` only shrinks. Shell that has to stay goes in `PERMANENT`, with its reason, once review
-agrees that it does; the rule is .claude/CLAUDE.md's "New logic is Python, not shell".
+and for Python, the function it is in. What goes in each half is .claude/CLAUDE.md's "New logic is
+Python, not shell".
 """
 
 from __future__ import annotations

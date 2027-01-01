@@ -5,7 +5,7 @@ Stdlib-only, so a module run on a bare `python3` can import it.
 
 import re
 import shlex
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from pathlib import PurePosixPath
 
 # The characters `shlex` splits into operator tokens under `punctuation_chars=True`: the shell's
@@ -75,7 +75,8 @@ def is_operator(word: str) -> bool:
 # Shells that run the argument of `-c` as a script.
 SHELLS = frozenset({"sh", "bash", "zsh", "dash", "ksh"})
 
-_EXPRESSION_RE = re.compile(r"\$\{\{.*?\}\}", re.S)
+# A `${{ }}` expression, which GitHub fills in before a shell reads the script.
+EXPRESSION_RE = re.compile(r"\$\{\{.*?\}\}", re.S)
 # An odd run of backslashes: in an even one the last is itself escaped, and the line really ends.
 _CONTINUATION_RE = re.compile(r"(?<!\\)((?:\\\\)*)\\\n")
 # Redirections, which leave a command one command. `<(` and `>(` keep their parenthesis, since a
@@ -84,12 +85,18 @@ _REDIRECTION_RE = re.compile(r"&>>?|[<>]&|>\||<<<|<<-?|<>|>>|[<>]")
 _COMBINES = frozenset("&|;()`")
 
 _SCRIPT_FLAG_RE = re.compile(r"-[a-zA-Z]*c[a-zA-Z]*")
+_STDIN_FLAG_RE = re.compile(r"-[a-zA-Z]*s[a-zA-Z]*")
 _FLAG_WITH_VALUE_RE = re.compile(r"[-+][a-zA-Z]*[oO]|--rcfile|--init-file")
+
+_ENTRYPOINT = "--entrypoint"
+_ASSIGNMENT_RE = re.compile(r"\w+\+?=.*", re.S)
+# What can come before a builtin and still run it.
+_BUILTIN_PREFIXES = frozenset({"builtin", "command"})
 
 
 def _without_expressions(script: str) -> str:
-    """`script` with each `${{ }}`, which GitHub fills in before a shell reads it, as one word."""
-    return _EXPRESSION_RE.sub("x", script)
+    """`script` with each `${{ }}` expression as one word."""
+    return EXPRESSION_RE.sub("x", script)
 
 
 def is_compound(script: str) -> bool:
@@ -106,34 +113,69 @@ def is_compound(script: str) -> bool:
     return bool(open_quote) or not _COMBINES.isdisjoint(_REDIRECTION_RE.sub("", masked))
 
 
+def hands_script_to_shell(command: str) -> bool:
+    """Whether a `command` that is not compound runs `<shell> -c`, gives a shell a here-string to
+    read as its script, or is an `eval`."""
+    words = [w for _, line in tokenised_lines(_without_expressions(command), bool) for w in line]
+    argv = _without_redirections(words)
+    program = next(
+        (w for w in argv if not _ASSIGNMENT_RE.fullmatch(w) and w not in _BUILTIN_PREFIXES), None
+    )
+    return program == "eval" or _runs_script(argv, here_string="<<<" in words)
+
+
 def runs_inline_script(words: Iterable[str | None]) -> bool:
     """Whether an argv runs `<shell> -c`, itself or through another command.
 
     The shell is looked for at every position, because what can come before it is open-ended:
     `env`, `sudo`, `docker run <image>`. None marks a word whose value is not known.
     """
-    argv = list(words)
-    return any(
-        word is not None
-        and PurePosixPath(word).name in SHELLS
-        and _takes_script_flag(iter(argv[i + 1 :]))
-        for i, word in enumerate(argv)
-    )
+    return _runs_script(list(words), here_string=False)
 
 
-def _takes_script_flag(args: Iterator[str | None]) -> bool:
-    """Whether `-c` is among the flags `args` opens with. One after the script's path is the
-    script's own."""
+def _runs_script(argv: Sequence[str | None], *, here_string: bool) -> bool:
+    """`runs_inline_script`, where standard input may be a here-string."""
+    for i, word in enumerate(argv):
+        if word is None:
+            continue
+        flag, _, value = word.rpartition("=")
+        if PurePosixPath(value).name not in SHELLS:
+            continue
+        rest = argv[i + 1 :]
+        if flag == _ENTRYPOINT or (i and argv[i - 1] == _ENTRYPOINT):
+            # The shell's arguments follow the image, and which word that is depends on which of
+            # docker's own flags take a value. So any `-c` counts, a script's own included.
+            if here_string or any(w and _SCRIPT_FLAG_RE.fullmatch(w) for w in rest):
+                return True
+        elif not flag and _takes_script(iter(rest), here_string=here_string):
+            return True
+    return False
+
+
+def _takes_script(args: Iterator[str | None], *, here_string: bool) -> bool:
+    """Whether a shell given `args` runs a script from them, or from the here-string on its
+    standard input. A flag after a script's path is that script's own."""
     for arg in args:
         if arg is None or not arg.startswith(("-", "+")):
             return False
         if _SCRIPT_FLAG_RE.fullmatch(arg):
             return True
+        if here_string and _STDIN_FLAG_RE.fullmatch(arg):
+            return True
         if _FLAG_WITH_VALUE_RE.fullmatch(arg):
             next(args, None)
-    return False
+    return here_string
 
 
-def command_words(command: str) -> list[str]:
-    """The words of a `command` that is not compound."""
-    return [w for _, words in tokenised_lines(_without_expressions(command), bool) for w in words]
+def _without_redirections(words: Sequence[str]) -> list[str]:
+    """`words` without each redirection: its operator, its target and its file descriptor."""
+    kept: list[str] = []
+    remaining = iter(words)
+    for word in remaining:
+        if word and is_operator(word):
+            next(remaining, None)
+            if kept and kept[-1].isdecimal():
+                kept.pop()
+        else:
+            kept.append(word)
+    return kept

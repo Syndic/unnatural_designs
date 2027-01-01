@@ -14,7 +14,7 @@ without blocking).
 | `check_secrets_dir.py`  | `secrets/` contains no committed files other than `secrets.md`                                 | `ci.yml`                      | `check-secrets-dir`   | —                                 |
 | `check_python_version.py` | Every Python language-level declaration agrees with `//:.python-version` (see below)          | `ci.yml`                      | —                     | `check: python version`           |
 | `check_composite_action_scripts.py` | shellcheck is clean over every composite action's shell `run:` steps, as actionlint checks workflows' | `ci.yml` (`actionlint`) | —                     | —                                 |
-| `check_shell_allowlist.py` | Every piece of shell in the tree is named in `shell_allowlist.py`, and every entry names one | `ci.yml` | —                     | —                                 |
+| `check_shell_allowlist.py` | Every piece of shell in the tree is named in `shell_allowlist.py`, and no entry's shell is gone | `ci.yml` | —                     | —                                 |
 
 `check_modules.py`'s matrix check parses the workflow as YAML
 ([`common/workflows.py`](../common/workflows.py)), so how a matrix is *written* — block or flow

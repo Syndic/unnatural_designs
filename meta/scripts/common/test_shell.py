@@ -3,7 +3,7 @@
 import unittest
 
 from meta.scripts.common.shell import (
-    command_words,
+    hands_script_to_shell,
     is_compound,
     is_operator,
     runs_inline_script,
@@ -113,7 +113,7 @@ class IsCompoundTest(unittest.TestCase):
                 self.assertFalse(is_compound(script))
 
 
-class RunsInlineScriptTest(unittest.TestCase):
+class HandsScriptToShellTest(unittest.TestCase):
     def test_a_shell_given_a_script(self):
         for command in (
             "bash -c 'a && b'",
@@ -125,9 +125,31 @@ class RunsInlineScriptTest(unittest.TestCase):
             "bash --noprofile --norc -eo pipefail -c a",
             "bash --rcfile x -c a",
             "zsh +x -c a",
+            "bash 2> log -c a",
+            "docker run --rm --entrypoint bash img -c 'a && b'",
+            "docker run --rm --entrypoint=/bin/bash img -c 'a && b'",
+            "docker run --entrypoint bash -v a:b img -ec a",
         ):
             with self.subTest(command=command):
-                self.assertTrue(runs_inline_script(command_words(command)))
+                self.assertTrue(hands_script_to_shell(command))
+
+    def test_a_shell_given_a_here_string(self):
+        for command in (
+            "bash <<< 'a; b'",
+            "bash<<<a",
+            "<<< 'a; b' bash",
+            "bash -eu 2> log <<< 'a; b'",
+            "bash -s one <<< 'a; b'",
+            "docker run -i image bash <<< 'a; b'",
+            "docker run -i --entrypoint bash image <<< 'a; b'",
+        ):
+            with self.subTest(command=command):
+                self.assertTrue(hands_script_to_shell(command))
+
+    def test_an_eval(self):
+        for command in ("eval 'a && b'", 'X=1 eval "$Y"', "command eval a"):
+            with self.subTest(command=command):
+                self.assertTrue(hands_script_to_shell(command))
 
     def test_anything_else(self):
         for command in (
@@ -137,9 +159,23 @@ class RunsInlineScriptTest(unittest.TestCase):
             "python3 -c a",
             "echo 'bash -c a'",
             "bash --norc",
+            "bash < script.sh",
+            "bash script.sh <<< 'a; b'",
+            "cat <<< 'a; b'",
+            "docker run --entrypoint bash img script.sh",
+            "docker run --entrypoint=python3 img -c a",
+            "env SHELL=bash tool -c a",
+            "yq eval '.a' file",
         ):
             with self.subTest(command=command):
-                self.assertFalse(runs_inline_script(command_words(command)))
+                self.assertFalse(hands_script_to_shell(command))
+
+
+class RunsInlineScriptTest(unittest.TestCase):
+    def test_an_entrypoint_is_found_past_an_image_that_is_not_known(self):
+        argv = ["docker", "run", "--entrypoint", "bash", None]
+        self.assertTrue(runs_inline_script([*argv, "-c", "a"]))
+        self.assertFalse(runs_inline_script([*argv, "script.sh"]))
 
     def test_an_unknown_word_is_neither_a_shell_nor_a_flag(self):
         self.assertFalse(runs_inline_script([None, *["-c", "a"]]))

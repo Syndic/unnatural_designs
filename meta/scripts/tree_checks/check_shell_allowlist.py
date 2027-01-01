@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Fails on any shell that `shell_allowlist.py` does not name, and on any entry that names none.
+"""Fails on shell that `shell_allowlist.py` does not name, and on an entry whose shell is gone.
 
 The rule, and where logic goes instead of shell, is .claude/CLAUDE.md's "New logic is Python, not
 shell". What counts as shell here:
 
   - a tracked file with a shell extension or a shell shebang;
   - a workflow or composite action's `run:`, or a `runCmd` input to `devcontainers/ci`, that holds
-    more than one command or is one that hands a script to a shell (`<shell> -c`, whatever runs it);
+    more than one command or is one that hands a script to a shell (`<shell> -c`, whatever runs it,
+    a here-string to a shell, or `eval`);
   - a `devcontainer.json` lifecycle command that does either;
   - a pre-commit `entry:` that runs `<shell> -c`;
   - in tracked Python, `shell=True`, an argv that runs `<shell> -c`, or a call that always goes
@@ -18,6 +19,11 @@ is a finding.
 Known limits:
 
   - A listed occurrence can still grow: this stops new shell, not edits to old shell.
+  - A shell is seen only where it is a word of the command. One that another program starts on a
+    string, as `ssh host '…'`, `su -c '…'` and `env -S '…'` do, is not.
+  - In Python, an argv is read only where it is written out as one list, one tuple or one call's
+    arguments, not where it is added together or unpacked. A shell in it is known from a literal,
+    `which("bash")`, or a variable or attribute that the same file assigns either.
   - Not scanned: Dockerfile `RUN` lines, which are image configuration, and Starlark `cmd`s, Go's
     `exec.Command` and `.vscode/tasks.json`, none of which holds shell logic today.
 
@@ -95,11 +101,13 @@ class Finding(NamedTuple):
 Detector = Callable[[str, Path], list[Finding]]
 
 
-def _command_problem(command: str) -> str | None:
-    """What makes a command line more shell than a single command, or None."""
-    if shell.is_compound(command):
+def _command_problem(command: object) -> str | None:
+    """What makes a command line, or an argv list, more shell than a single command, or None."""
+    if isinstance(command, str) and shell.is_compound(command):
         return "holds more than one command"
-    if shell.runs_inline_script(shell.command_words(command)):
+    if (isinstance(command, str) and shell.hands_script_to_shell(command)) or (
+        isinstance(command, list) and shell.runs_inline_script(command)
+    ):
         return "hands a script to a shell"
     return None
 
@@ -167,13 +175,7 @@ def lifecycle_findings(path: str, file: Path) -> list[Finding]:
         value = config.get(key)
         named = value.items() if isinstance(value, dict) else [(None, value)]
         for name, command in named:
-            if isinstance(command, str):
-                problem = _command_problem(command)
-            elif isinstance(command, list) and shell.runs_inline_script(command):
-                problem = "hands a script to a shell"
-            else:
-                problem = None
-            if problem:
+            if problem := _command_problem(command):
                 where = key if name is None else f"{key}.{name}"
                 declared = re.search(rf'"{key}"\s*:', text)
                 line = text.count("\n", 0, declared.start()) + 1 if declared else 1
@@ -211,8 +213,8 @@ def _with_scope(node: ast.AST, scope: str = "") -> Iterator[tuple[ast.AST, str]]
 
 
 def _word(node: ast.AST | None, known: Mapping[str, str]) -> str | None:
-    """The string an argv element is, as far as the source says: a literal, `which("bash")`, or a
-    variable assigned either."""
+    """The string an argv element is, as far as the source says: a literal, `which("bash")`, a
+    variable or attribute assigned either, or the first of those in an `or`."""
     match node:
         case ast.Constant(value=str(value)):
             return value
@@ -221,20 +223,26 @@ def _word(node: ast.AST | None, known: Mapping[str, str]) -> str | None:
             args=[ast.Constant(value=str(value)), *_],
         ):
             return value
-        case ast.Name(id=name):
+        case ast.Name(id=name) | ast.Attribute(attr=name):
             return known.get(name)
+        case ast.BoolOp(op=ast.Or(), values=values):
+            return next((word for v in values if (word := _word(v, known)) is not None), None)
     return None
 
 
 def _shell_variables(tree: ast.AST) -> dict[str, str]:
-    """Each variable the file assigns a shell to, in any scope."""
+    """Each variable or attribute the file assigns a shell to, by name alone, in any scope."""
     found = {}
     for node in ast.walk(tree):
         if isinstance(node, ast.Assign | ast.AnnAssign):
             word = _word(node.value, {})
             if word is not None and PurePosixPath(word).name in shell.SHELLS:
                 targets = node.targets if isinstance(node, ast.Assign) else [node.target]
-                found.update({t.id: word for t in targets if isinstance(t, ast.Name)})
+                for target in targets:
+                    if isinstance(target, ast.Name):
+                        found[target.id] = word
+                    elif isinstance(target, ast.Attribute):
+                        found[target.attr] = word
     return found
 
 
@@ -250,8 +258,8 @@ def _imported_modules(tree: ast.AST) -> dict[str, str]:
 
 
 def python_findings(path: str, file: Path) -> list[Finding]:
-    """`shell=True`, an argv list running `<shell> -c`, or a call, or from-import, of a function
-    that always goes through a shell. Named by the function or class it is in."""
+    """`shell=True`, an argv running `<shell> -c`, or a call, or from-import, of a function that
+    always goes through a shell. Named by the function or class it is in."""
     try:
         tree = ast.parse(file.read_bytes(), filename=path)
     except SyntaxError as exc:
@@ -262,8 +270,8 @@ def python_findings(path: str, file: Path) -> list[Finding]:
         match node:
             case ast.keyword(arg="shell", value=ast.Constant(value=True)):
                 problem = "`shell=True` runs a string through a shell"
-            case ast.List(elts=elements) | ast.Tuple(elts=elements) if shell.runs_inline_script(
-                _word(e, variables) for e in elements
+            case ast.List(elts=words) | ast.Tuple(elts=words) | ast.Call(args=words) if (
+                shell.runs_inline_script(_word(w, variables) for w in words)
             ):
                 problem = "an argv hands a script to a shell"
             case ast.Call(func=ast.Attribute(value=ast.Name(id=name), attr=attr)) if (

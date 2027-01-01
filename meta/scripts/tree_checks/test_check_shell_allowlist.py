@@ -108,15 +108,24 @@ class StepTest(TreeTest):
                 self.assertEqual(sites, [])
 
     def test_a_run_that_hands_a_script_to_a_shell_is_found(self):
-        for run in ("bash -c 'a'", "docker run --rm image bash -c 'a && b'"):
+        for run in (
+            "bash -c 'a'",
+            "docker run --rm image bash -c 'a && b'",
+            "docker run --rm --entrypoint bash image -c 'a && b'",
+            "bash <<< 'a; b'",
+            "eval 'a && b'",
+        ):
             for job, sites in self.each(f"      - name: N\n        run: {run}\n"):
                 self.assertEqual(sites, [(5, f"{job} / N")])
 
     def test_a_run_that_hands_a_shell_a_file_passes(self):
-        for _, sites in self.each(
-            "      - name: N\n        run: docker run --rm image bash script.sh\n"
+        for run in (
+            "docker run --rm image bash script.sh",
+            "docker run --rm --entrypoint bash image script.sh",
+            "bash script.sh <<< 'a; b'",
         ):
-            self.assertEqual(sites, [])
+            for _, sites in self.each(f"      - name: N\n        run: {run}\n"):
+                self.assertEqual(sites, [])
 
     def _run_cmd(
         self, command: str, uses: str = "devcontainers/ci@abc", key: str = "runCmd"
@@ -244,6 +253,9 @@ class PythonTest(TreeTest):
             'subprocess.run(["docker", "run", image, "bash", "-c", cmd])',
             'subprocess.run(["bash", "--norc", "-eo", "pipefail", "-c", cmd])',
             'subprocess.run([shutil.which("bash"), "-c", cmd])',
+            'subprocess.run([shutil.which("bash") or "/bin/bash", "-c", cmd])',
+            'subprocess.run(["docker", "run", "--entrypoint", "bash", image, "-c", cmd])',
+            'asyncio.create_subprocess_exec("bash", "-c", cmd)',
             "import os; os.system('a')",
             "import os; os.popen('a')",
             "import subprocess as sp; sp.getoutput('a')",
@@ -255,15 +267,20 @@ class PythonTest(TreeTest):
                 self.assertEqual(self.sites("x.py", source), [(1, "module level")])
 
     def test_a_shell_held_in_a_variable_is_found(self):
-        for value in ('"/bin/bash"', 'shutil.which("bash")'):
+        for value in ('"/bin/bash"', 'shutil.which("bash")', 'shutil.which("bash") or "bash"'):
             with self.subTest(value=value):
                 source = f'def f():\n    sh = {value}\n    run([sh, "-c", cmd])\n'
                 self.assertEqual(self.sites("x.py", source), [(3, "f")])
+
+    def test_a_shell_held_in_an_attribute_is_found(self):
+        source = 'def f(self):\n    self.sh = "bash"\n    run([self.sh, "-c", cmd])\n'
+        self.assertEqual(self.sites("x.py", source), [(3, "f")])
 
     def test_the_nearest_forms_without_a_shell_pass(self):
         for source in (
             "subprocess.run(['ls', '-l'], shell=False)",
             'subprocess.run(["bash", "script.sh", "-c"])',
+            'asyncio.create_subprocess_exec("bash", "script.sh")',
             'subprocess.run([sys.executable, "-c", code])',
             'subprocess.run([shutil.which("python3"), "-c", code])',
             'note = "shell=True and [\\"bash\\", \\"-c\\"]"',

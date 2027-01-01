@@ -108,6 +108,7 @@ py_library(
     name = "check_composite_action_scripts_lib",
     srcs = ["check_composite_action_scripts.py"],
     deps = [
+        "//meta/scripts/common:shell_lib",
         "//meta/scripts/common:workflows_lib",
         "//meta/scripts/common:workspace_lib",
         requirement("pyyaml"),
