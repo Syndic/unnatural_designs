@@ -379,7 +379,7 @@ jobs:
           TY_VERSION: "1.5.0"
         run: uvx "ty@${TY_VERSION}" check
 
-  # Content, like the other checks that parse source. `uv run` for PyYAML, as modules-check does.
+  # Content, like the other checks that parse source.
   shell-allowlist-check:
     name: Shell allowlist check
     runs-on: ubuntu-latest
