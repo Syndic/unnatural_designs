@@ -25,11 +25,13 @@ the report *says*, and the file-coverage gate it fails on, are
 `//meta/scripts/scan_completeness:test_codeql_extraction_report`'s half.
 """
 
-import re
 import unittest
+from collections.abc import Callable
 
 import yaml
 from meta.scripts.common.runfiles_root import RUNFILES_ROOT
+from meta.scripts.common.shell_commands import commands
+from meta.scripts.common.workflows import job_condition
 
 _WORKFLOW = RUNFILES_ROOT / ".github" / "workflows" / "security.yml"
 
@@ -54,64 +56,42 @@ _PINNED_FEATURE_ENV = {
 # README's copy of the fan-in's name is the manifest test's; CLAUDE.md's is only held here.
 _CLAUDE_MD = RUNFILES_ROOT / ".claude" / "CLAUDE.md"
 
-
-# Trailing comments introduce the *next* job rather than closing this one, and this file writes
-# comments that quote the very lines these assertions look for — so a block that keeps them can
-# satisfy an assertion out of prose written about a different job.
-_TRAILING_COMMENTS_RE = re.compile(r"(?:^[ \t]*(?:#.*)?\n)+\Z", re.M)
+_JOBS = yaml.safe_load(_WORKFLOW.read_text(encoding="utf-8"))["jobs"]
+_CODEQL = _JOBS["codeql"]
 
 
-def job_block(text: str, job: str) -> str:
-    """One job's lines: its key through its last line of YAML, comments for the next job dropped."""
-    start = re.search(rf"^  {re.escape(job)}:$", text, re.M)
-    if start is None:
-        raise AssertionError(f"no `{job}:` job in {_WORKFLOW.name}")
-    rest = text[start.end() :]
-    end = re.search(r"^  [a-zA-Z_][\w-]*:$", rest, re.M)
-    return _TRAILING_COMMENTS_RE.sub("", rest[: end.start()] if end else rest)
+def only_step(what: str, matches: Callable[[dict], object]) -> tuple[int, dict]:
+    """The job's one step that `matches`, after its index, so a test can compare positions too.
+
+    Exactly one: with two, what holds of one says nothing about the other.
+    """
+    found = [(i, step) for i, step in enumerate(_CODEQL["steps"]) if matches(step)]
+    if len(found) != 1:
+        raise AssertionError(f"expected one {what} step in the codeql job, found {len(found)}")
+    return found[0]
 
 
-def step_block(block: str, uses: str) -> str:
-    """One step's lines, found by the action it `uses`, through the line before the next step."""
-    start = block.index(f"- uses: {uses}")
-    rest = block[start:]
-    end = re.search(r"^      - ", rest[1:], re.M)
-    return rest[: end.start() + 1] if end else rest
+def action_step(action: str) -> tuple[int, dict]:
+    """The step that `uses` an action, at whatever ref it is pinned to, after its index."""
+    return only_step(f"`{action}`", lambda step: step.get("uses", "").startswith(action))
 
 
-_CODEQL = job_block(_WORKFLOW.read_text(encoding="utf-8"), "codeql")
-
-# Split on the list marker and read each entry's keys separately, rather than matching a
-# `- language:`/`build-mode:` pair. A pattern that wants both keys adjacent silently drops the entry
-# that omits `build-mode` — and that is the dangerous one, since codeql-action then falls back to
-# the language's own default, which is autobuild for every language that cannot use `none`.
-_ENTRY_SPLIT_RE = re.compile(r"^ +- ", re.M)
-_KEY_RE = re.compile(r"^ *([\w-]+): (\S+)$", re.M)
-_LANGUAGE_KEY_RE = re.compile(r"^ *(?:- )?language:", re.M)
-
-
-def matrix_include() -> str:
-    """The job's matrix `include:` block, comments above it excluded."""
-    return _CODEQL[_CODEQL.index("include:") : _CODEQL.index("    steps:")]
-
-
-def matrix_entries() -> list[dict[str, str]]:
-    """The `include:` entries, each as the keys it sets."""
-    return [dict(_KEY_RE.findall(chunk)) for chunk in _ENTRY_SPLIT_RE.split(matrix_include())[1:]]
+def report_command(step: dict) -> list[str]:
+    """The words of the command in a step that runs the extraction report; empty if none does."""
+    for words in commands(step.get("run", ""), lambda line: _EXTRACTION_REPORT in line):
+        if _EXTRACTION_REPORT in words:
+            return words
+    return []
 
 
 class MatrixTest(unittest.TestCase):
     def setUp(self):
-        self.entries = matrix_entries()
+        self.matrix = _CODEQL["strategy"]["matrix"]
+        self.entries = self.matrix["include"]
 
-    def test_every_entry_is_read(self):
-        """Non-vacuity guard: an entry parsed away is an entry the assertions below never see."""
-        self.assertEqual(
-            len(self.entries),
-            len(_LANGUAGE_KEY_RE.findall(matrix_include())),
-            f"the `include:` entries in {_WORKFLOW.name} did not all parse",
-        )
-        self.assertTrue(self.entries, f"no `include:` entries in {_WORKFLOW.name}")
+    def test_every_row_is_an_include_entry(self):
+        """A row from another axis carries no `build-mode`, and the tests below never see it."""
+        self.assertEqual(list(self.matrix), ["include"])
 
     def test_every_entry_declares_a_build_mode(self):
         """An omitted `build-mode:` is not a neutral default; it is autobuild where it matters."""
@@ -139,18 +119,18 @@ class MatrixTest(unittest.TestCase):
 
 class ToolchainStepTest(unittest.TestCase):
     def setUp(self):
-        self.step = step_block(_CODEQL, _SETUP_GO)
+        self.index, self.step = action_step(_SETUP_GO)
 
     def test_toolchain_comes_from_go_work(self):
-        self.assertIn("go-version-file: go.work", self.step)
+        self.assertEqual(self.step["with"].get("go-version-file"), "go.work")
 
     def test_step_is_conditioned_on_the_go_language(self):
-        self.assertIn("if: matrix.language == 'go'", self.step)
+        self.assertEqual(job_condition(self.step), "matrix.language == 'go'")
 
     def test_step_precedes_codeql_init(self):
         self.assertLess(
-            _CODEQL.index(_SETUP_GO),
-            _CODEQL.index(_CODEQL_INIT),
+            self.index,
+            action_step(_CODEQL_INIT)[0],
             "setup-go runs after codeql-action/init, so extraction still gets the runner "
             "image's Go",
         )
@@ -159,30 +139,26 @@ class ToolchainStepTest(unittest.TestCase):
 class ExtractionReportStepTest(unittest.TestCase):
     """CodeQL calls a run that read part of the code a success; this step is what says otherwise."""
 
-    def test_the_job_runs_the_report(self):
-        self.assertIn(
-            _EXTRACTION_REPORT,
-            _CODEQL,
-            "without it the only record of an extraction failure is `##[error]` lines inside a "
-            "green job's raw log, which GitHub raises no annotation for",
-        )
+    def setUp(self):
+        self.analyze, self.analyze_step = action_step(_CODEQL_ANALYZE)
+        self.report, self.report_step = only_step("extraction report", report_command)
 
     def test_the_report_follows_analyze(self):
-        self.assertLess(
-            _CODEQL.index(_CODEQL_ANALYZE),
-            _CODEQL.index(_EXTRACTION_REPORT),
-            "the report reads the SARIF that step writes",
-        )
+        self.assertLess(self.analyze, self.report, "the report reads the SARIF that step writes")
 
-    def test_analyze_is_addressable(self):
+    def test_the_report_reads_the_analyze_steps_sarif(self):
         """The SARIF path is an output of that step, so the report needs its `id:` to reach it."""
-        self.assertIn("id: analyze", step_block(_CODEQL, _CODEQL_ANALYZE))
-        self.assertIn("steps.analyze.outputs.sarif-output", _CODEQL)
+        step_id = self.analyze_step.get("id")
+        self.assertIn(
+            f"${{{{ steps.{step_id}.outputs.sarif-output }}}}",
+            self.report_step["env"].values(),
+        )
 
     def test_the_report_writes_the_step_summary(self):
         """Annotations are the loud channel; the summary is where the detail has to survive."""
-        self.assertIn("--summary", _CODEQL)
-        self.assertIn("GITHUB_STEP_SUMMARY", _CODEQL)
+        words = report_command(self.report_step)
+        self.assertIn("--summary", words)
+        self.assertEqual(words[words.index("--summary") + 1], "${GITHUB_STEP_SUMMARY}")
 
     def test_setup_python_follows_analyze(self):
         """Ahead of extraction it is an interpreter the python extractor resolves imports against.
@@ -192,29 +168,25 @@ class ExtractionReportStepTest(unittest.TestCase):
         of `init` would pass every other test in this file.
         """
         self.assertLess(
-            _CODEQL.index(_CODEQL_ANALYZE),
-            _CODEQL.index(_SETUP_PYTHON),
+            self.analyze,
+            action_step(_SETUP_PYTHON)[0],
             "setup-python runs before extraction, so the python extractor resolves imports "
             "against an interpreter that was not on PATH when the analysis was configured",
         )
 
     def test_the_reports_inputs_are_pinned(self):
-        """Unpinned, these follow GitHub's rollout, and the report's own inputs move under it."""
+        """Unpinned, these follow GitHub's rollout, and the report's own inputs move under it.
+
+        Job-level, not step-level: init reads them, and init runs before any step of ours.
+        """
         for name, value in _PINNED_FEATURE_ENV.items():
             with self.subTest(env=name):
-                self.assertIn(
-                    f'{name}: "{value}"',
-                    _CODEQL,
+                self.assertEqual(
+                    _CODEQL["env"].get(name),
+                    value,
                     f"{name} is what keeps the report reading the same thing from run to run; "
                     "without it the analysis can change shape with no change in this repo",
                 )
-
-    def test_the_pins_are_set_for_every_row(self):
-        """Job-level, not step-level: init reads them, and init runs before any step of ours."""
-        job_env = _CODEQL[_CODEQL.index("env:") : _CODEQL.index("permissions:")]
-        for name in _PINNED_FEATURE_ENV:
-            with self.subTest(env=name):
-                self.assertIn(name, job_env)
 
 
 class DocumentedNameTest(unittest.TestCase):
@@ -222,8 +194,7 @@ class DocumentedNameTest(unittest.TestCase):
 
     def test_claude_md_names_the_fan_in(self):
         """Read off the job, so a rename the manifest and README follow cannot leave this behind."""
-        jobs = yaml.safe_load(_WORKFLOW.read_text(encoding="utf-8"))["jobs"]
-        self.assertIn(jobs["codeql-all"]["name"], _CLAUDE_MD.read_text(encoding="utf-8"))
+        self.assertIn(_JOBS["codeql-all"]["name"], _CLAUDE_MD.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

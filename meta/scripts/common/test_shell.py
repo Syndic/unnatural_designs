@@ -1,4 +1,4 @@
-"""Covers `shell`, which every reader of a `run:` script reads it with."""
+"""Covers `shell`, which every reader of a `run:` script's commands goes through."""
 
 import unittest
 
@@ -49,7 +49,25 @@ class TokenisedLinesTest(unittest.TestCase):
 
     def test_an_operator_is_a_word_of_its_own(self):
         ((_, words),) = tokenised_lines("a&&b 2>&1|c", lambda line: True)
-        self.assertEqual(words, ["a", "&&", "b", "2", ">&", "1", "|", "c"])
+        self.assertEqual(words, ["a", "&&", "b", ">&", "1", "|", "c"])
+
+    def test_only_a_number_that_names_a_file_descriptor_is_dropped(self):
+        for line, expected in (
+            ("run x 2> out", ["run", "x", ">", "out"]),
+            ("run x 2>&1 10<in", ["run", "x", ">&", "1", "<", "in"]),
+            ("run x;2>out y", ["run", "x", ";", ">", "out", "y"]),
+            ("run x 2>&1>out y", ["run", "x", ">&", "1", ">", "out", "y"]),
+            ("run x 2>& 1>out y", ["run", "x", ">&", "1", ">", "out", "y"]),
+            ("run --timeout 15 > out", ["run", "--timeout", "15", ">", "out"]),
+            ("run x2> out", ["run", "x2", ">", "out"]),
+            ("run '2'> out", ["run", "2", ">", "out"]),
+            ("run \\2> out", ["run", "2", ">", "out"]),
+            ("run '2> out'", ["run", "2> out"]),
+            ("run 2<(x)", ["run", "2", "<(", "x", ")"]),
+        ):
+            with self.subTest(line=line):
+                ((_, words),) = tokenised_lines(line, lambda line: True)
+                self.assertEqual(words, expected)
 
 
 class IsOperatorTest(unittest.TestCase):
@@ -57,7 +75,7 @@ class IsOperatorTest(unittest.TestCase):
         for word in ("&&", "|", ";", ">&", "<", "(", ")"):
             with self.subTest(word=word):
                 self.assertTrue(is_operator(word))
-        for word in ("x", "--emit", "2", "a&b"):
+        for word in ("x", "--emit", "2", "a&b", ""):
             with self.subTest(word=word):
                 self.assertFalse(is_operator(word))
 
@@ -126,6 +144,7 @@ class HandsScriptToShellTest(unittest.TestCase):
             "bash --rcfile x -c a",
             "zsh +x -c a",
             "bash 2> log -c a",
+            "bash 2>&1>log -c a",
             "docker run --rm --entrypoint bash img -c 'a && b'",
             "docker run --rm --entrypoint=/bin/bash img -c 'a && b'",
             "docker run --entrypoint bash -v a:b img -ec a",

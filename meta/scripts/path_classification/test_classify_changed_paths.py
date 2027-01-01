@@ -1,8 +1,8 @@
 """Tests for classify_changed_paths.py.
 
 Scoped to the script: the pure functions (is_branch_creation, listed_paths, select, classify,
-format_outputs, invocations, emitted_sets) carry all the non-I/O logic, and TestMain covers which
-source the paths come from. git is stubbed there; the caller workflows run the real diff on PRs.
+format_outputs) carry all the non-I/O logic, and TestMain covers which source the paths come from.
+git is stubbed there; the caller workflows run the real diff on PRs.
 """
 
 import io
@@ -13,13 +13,9 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 
-from meta.scripts.path_classification import classify_changed_paths
 from meta.scripts.path_classification.classify_changed_paths import (
-    MODULE,
     classify,
-    emitted_sets,
     format_outputs,
-    invocations,
     is_branch_creation,
     listed_paths,
     main,
@@ -138,69 +134,6 @@ class TestFormatOutputs(unittest.TestCase):
 
     def test_empty(self):
         self.assertEqual(format_outputs({}), "")
-
-
-class TestInvocations(unittest.TestCase):
-    """Reading a caller's command line back, the way the per-workflow tests need to."""
-
-    def test_the_module_name_is_the_one_callers_run(self):
-        self.assertEqual(MODULE, classify_changed_paths.__name__)
-
-    def test_continued_lines_are_one_command(self):
-        script = (
-            f'python3 -m {MODULE} \\\n  --base "$base" \\\n  --emit changed \\\n  --emit base\n'
-        )
-        self.assertEqual(
-            invocations(script), [["--base", "$base", "--emit", "changed", "--emit", "base"]]
-        )
-
-    def test_quotes_are_removed_as_the_shell_removes_them(self):
-        argv = invocations(f'python3 -m {MODULE} --base b --emit "base"')
-        self.assertEqual(argv, [["--base", "b", "--emit", "base"]])
-
-    def test_a_file_merely_containing_the_name_is_not_an_invocation(self):
-        script = "pytest meta/scripts/path_classification/test_classify_changed_paths.py"
-        self.assertEqual(invocations(script), [])
-
-    def test_a_module_merely_containing_the_name_is_not_an_invocation(self):
-        script = "python3 -m meta.scripts.path_classification.test_classify_changed_paths"
-        self.assertEqual(invocations(script), [])
-
-    def test_another_command_on_the_line_keeps_its_own_arguments(self):
-        script = f"python3 -m {MODULE} --base b --emit go && other --emit y  # it's"
-        self.assertEqual(invocations(script), [["--base", "b", "--emit", "go"]])
-
-    def test_a_redirect_is_not_an_argument(self):
-        for script in (
-            f"python3 -m {MODULE} --base b --emit go 2>&1",
-            f"python3 -m {MODULE} --base b --emit go > out.txt",
-        ):
-            with self.subTest(script=script):
-                self.assertEqual(invocations(script), [["--base", "b", "--emit", "go"]])
-
-    def test_an_unbalanced_quote_on_another_line_does_not_matter(self):
-        script = f"echo don't\npython3 -m {MODULE} --base b --emit go\n"
-        self.assertEqual(invocations(script), [["--base", "b", "--emit", "go"]])
-
-
-class TestEmittedSets(unittest.TestCase):
-    def test_both_argparse_spellings(self):
-        self.assertEqual(
-            emitted_sets(["--base", "b", "--emit=python", "--emit", "go"]), ["python", "go"]
-        )
-
-    def test_either_source_of_paths(self):
-        self.assertEqual(emitted_sets(["--paths-from-stdin", "--emit", "go"]), ["go"])
-
-    def test_arguments_the_step_would_refuse_raise(self):
-        # Argparse exits, exactly as the step would.
-        for argv in (
-            ["--base", "b"],
-            ["--emit", "go"],
-            ["--base", "b", "--paths-from-stdin", "--emit", "go"],
-        ):
-            with self.subTest(argv=argv), self.assertRaises(SystemExit):
-                emitted_sets(argv)
 
 
 class TestMain(unittest.TestCase):

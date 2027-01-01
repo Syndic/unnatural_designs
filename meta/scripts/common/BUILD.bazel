@@ -36,6 +36,22 @@ py_test(
     deps = [":shell_lib"],
 )
 
+py_library(
+    name = "shell_commands_lib",
+    testonly = True,
+    srcs = ["shell_commands.py"],
+    visibility = ["//meta/scripts:__subpackages__"],
+    deps = [":shell_lib"],
+)
+
+py_test(
+    name = "test_shell_commands",
+    size = "small",
+    srcs = ["test_shell_commands.py"],
+    main = "test_shell_commands.py",
+    deps = [":shell_commands_lib"],
+)
+
 # Visible to .devcontainer/ because its config test reads devcontainer.json with it.
 py_library(
     name = "jsonc_lib",

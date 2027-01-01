@@ -38,7 +38,7 @@ This replaced a line-oriented scanner. It is worth knowing why, because the inte
 the tempting one: the scanner missed flow style entirely, and widening its patterns to cover more
 spellings produced a scan with no notion of matrix context, which flagged `workflow_call` inputs,
 step `with:` values, job `env:` entries and lines inside `run: |` blocks. Structure is what tells
-those apart, so the parser supplies structure. See #268 for the same change owed elsewhere.
+those apart, so the parser supplies structure.
 
 `check_adr_numbers.py` also answers `--next`, which prints the next free ADR number and nothing
 else. That is the supported way to pick one — the alternative is a repo-wide search, since the

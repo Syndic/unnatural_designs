@@ -36,7 +36,7 @@ import unittest
 import yaml
 from meta.scripts.common.runfiles_root import RUNFILES_ROOT
 from meta.scripts.common.workflows import NOT_SUCCESS, job_condition, job_needs
-from meta.scripts.path_classification.classify_changed_paths import emitted_sets, invocations
+from meta.scripts.path_classification.classifier_invocations import emitted_sets, invocations
 
 _WORKFLOW = RUNFILES_ROOT / ".github/workflows/devcontainer.yml"
 _JOBS = yaml.safe_load(_WORKFLOW.read_text(encoding="utf-8"))["jobs"]

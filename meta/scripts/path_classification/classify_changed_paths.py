@@ -33,16 +33,12 @@ import re
 import subprocess
 import sys
 
-from meta.scripts.common import shell, step_outputs
+from meta.scripts.common import step_outputs
 from meta.scripts.path_classification.path_classification_pattern_sets import SETS
 
 # git's null object: an all-zero object id, delivered as `github.event.before` on the push
 # that first creates a branch. Any length of zeros counts (abbreviated or full 40/64 hex).
 _NULL_OID_RE = re.compile(r"\A0+\Z")
-
-# The name a caller runs this module by (`python3 -m ...`), matched as a whole word so a module
-# that merely contains it (`...test_classify_changed_paths`) is not mistaken for an invocation.
-MODULE = "meta.scripts.path_classification.classify_changed_paths"
 
 
 # ── Pure functions (the part the tests exercise) ──────────────────────────────
@@ -76,37 +72,6 @@ def select(names: list[str]) -> dict[str, tuple[str, ...]]:
     return {name: SETS[name] for name in names}
 
 
-def invocations(script: str) -> list[list[str]]:
-    """The argument list of every command in a shell script that runs this module.
-
-    Read by `shell.tokenised_lines`. A newline ends a command, and so does a shell operator — so an
-    `--emit` belonging to some other command is not read as this one's.
-    """
-    found = []
-    for _, words in shell.tokenised_lines(script, lambda line: MODULE in line):
-        for start, word in enumerate(words):
-            if word != MODULE:
-                continue
-            argv = []
-            for arg in words[start + 1 :]:
-                if shell.is_operator(arg):
-                    # `2>&1` splits as `2`, `>&`, `1`: the digit is the redirect's, not an argument.
-                    if arg[0] in "<>" and argv and argv[-1].isdigit():
-                        argv.pop()
-                    break
-                argv.append(arg)
-            found.append(argv)
-    return found
-
-
-def emitted_sets(argv: list[str]) -> list[str]:
-    """The set names one invocation asks for, read by the parser `main` runs.
-
-    An argument list that parser refuses raises SystemExit here too, as the step itself would.
-    """
-    return _parser().parse_args(argv).emit
-
-
 def format_outputs(result: dict[str, bool]) -> str:
     """Render the classification as GitHub Actions step-output lines (`name=true|false\\n`)."""
     return "".join(f"{name}={'true' if hit else 'false'}\n" for name, hit in result.items())
@@ -129,7 +94,7 @@ def git_changed_files(base: str) -> list[str]:
 # ── Driver ────────────────────────────────────────────────────────────────────
 
 
-def _parser() -> argparse.ArgumentParser:
+def argument_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--base", help="Base ref or SHA to diff HEAD against.")
@@ -152,7 +117,7 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = _parser().parse_args(argv)
+    args = argument_parser().parse_args(argv)
 
     sets = select(args.emit)
 

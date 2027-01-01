@@ -1,7 +1,4 @@
-"""Reads commands out of shell text: a workflow's `run:`, and the other places one is written.
-
-Stdlib-only, so a module run on a bare `python3` can import it.
-"""
+"""Reads commands out of shell text: a workflow's `run:`, and the other places one is written."""
 
 import re
 import shlex
@@ -12,26 +9,38 @@ from pathlib import PurePosixPath
 # metacharacters, which end a word as whitespace does.
 OPERATOR_CHARS = frozenset(shlex.shlex(punctuation_chars=True).punctuation_chars)
 
+# The file descriptor a redirect names: a number that is a whole word and touches the redirect, as
+# in `2>`. In `2 >` the number is an argument, and in `2<(` it starts a word. The first branch takes
+# the `1` of `2>&1>out`, which is the target of `>&` and has to stay.
+_DESCRIPTOR_RE = re.compile(r"[<>]&\s*\d+|(?<![^\s();|&])(?P<fd>\d+)(?=[<>](?!\())")
+
 
 def tokenised_lines(script: str, keep: Callable[[str], object]) -> Iterator[tuple[str, list[str]]]:
     """Each line of `script` that `keep` accepts, with its words.
 
     Tokenised as the shell would, by `shlex`: quotes are removed and `#` comments dropped.
-    Continuations are joined first, and an operator is a word of its own. Only kept lines are
+    Continuations are joined first, and an operator is a word of its own. The file descriptor a
+    redirect names is dropped, because as a word it would read as an argument. Only kept lines are
     tokenised, which keeps an unbalanced quote elsewhere in the script from mattering.
     """
     for line in script.replace("\\\n", " ").splitlines():
         if not keep(line):
             continue
-        lexer = shlex.shlex(_uncommented(line), posix=True, punctuation_chars=True)
+        lexer = shlex.shlex(_lexable(line), posix=True, punctuation_chars=True)
         lexer.whitespace_split = True
         lexer.commenters = ""
         yield line, list(lexer)
 
 
-def _uncommented(line: str) -> str:
-    """`line` up to its comment, if any."""
-    return line[: len(_masked(line)[0])]
+def _lexable(line: str) -> str:
+    """`line` up to its comment, if any, without its redirects' file descriptors."""
+    masked, _ = _masked(line)
+    line = line[: len(masked)]
+    for match in _DESCRIPTOR_RE.finditer(masked):
+        if match["fd"]:
+            # Blanked rather than cut, which keeps `;2>` two operators and later offsets right.
+            line = line[: match.start()] + " " * len(match["fd"]) + line[match.end() :]
+    return line
 
 
 def _masked(text: str) -> tuple[str, str]:
@@ -68,8 +77,8 @@ def _masked(text: str) -> tuple[str, str]:
 
 
 def is_operator(word: str) -> bool:
-    """Whether a word from `tokenised_lines` is a shell operator, which ends a command."""
-    return set(word) <= OPERATOR_CHARS
+    """Whether a word from `tokenised_lines` is a shell operator, a redirect included."""
+    return bool(word) and set(word) <= OPERATOR_CHARS
 
 
 # Shells that run the argument of `-c` as a script.
@@ -117,7 +126,7 @@ def hands_script_to_shell(command: str) -> bool:
     """Whether a `command` that is not compound runs `<shell> -c`, gives a shell a here-string to
     read as its script, or is an `eval`."""
     words = [w for _, line in tokenised_lines(_without_expressions(command), bool) for w in line]
-    argv = _without_redirections(words)
+    argv = without_redirections(words)
     program = next(
         (w for w in argv if not _ASSIGNMENT_RE.fullmatch(w) and w not in _BUILTIN_PREFIXES), None
     )
@@ -167,15 +176,13 @@ def _takes_script(args: Iterator[str | None], *, here_string: bool) -> bool:
     return here_string
 
 
-def _without_redirections(words: Sequence[str]) -> list[str]:
-    """`words` without each redirection: its operator, its target and its file descriptor."""
+def without_redirections(words: Sequence[str]) -> list[str]:
+    """`words`, from `tokenised_lines`, without each redirection's operator and target."""
     kept: list[str] = []
     remaining = iter(words)
     for word in remaining:
-        if word and is_operator(word):
+        if is_operator(word):
             next(remaining, None)
-            if kept and kept[-1].isdecimal():
-                kept.pop()
         else:
             kept.append(word)
     return kept
