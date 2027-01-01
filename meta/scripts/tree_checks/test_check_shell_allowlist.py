@@ -345,6 +345,17 @@ class CheckTest(TreeTest):
         self.assertTrue(problem.startswith(f"{_WORKFLOW}:7: "), problem)
         self.assertIn("admits one occurrence", problem)
 
+    def test_what_no_entry_can_name_fails_beside_a_listed_occurrence(self):
+        listed = self._WORKFLOW_HEAD + self._STEP
+        for path, text, line in (
+            (_WORKFLOW, f"{listed}      - run: c && d\n", 6),
+            ("x.py", "def (\n", 1),
+        ):
+            with self.subTest(path=path):
+                files = {_WORKFLOW: listed, path: text}
+                (problem,) = self.check(files, {_WORKFLOW: {"job / N": "why"}})
+                self.assertTrue(problem.startswith(f"{path}:{line}: "), problem)
+
     def test_an_entry_that_matches_nothing_fails_at_its_own_line(self):
         files = {_WORKFLOW: self._WORKFLOW_HEAD + self._STEP}
         listed = {_WORKFLOW: {"job / N": "why"}}
