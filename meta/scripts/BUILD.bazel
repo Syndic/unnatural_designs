@@ -3,6 +3,8 @@ load("@unnatural_designs_pypi//:requirements.bzl", "requirement")
 
 # The one target whose subject is the whole directory. Every package's sources are data, so a
 # caller naming a module that no package exports fails here rather than resolving against nothing.
+# What those sources import from outside this directory is each ware's source file pattern set, and
+# `releases_lib` brings every one of them, so the test can follow those imports too.
 py_test(
     name = "test_callers",
     size = "small",
@@ -16,6 +18,7 @@ py_test(
         "//meta/scripts/derived_files:srcs",
         "//meta/scripts/enforcement:srcs",
         "//meta/scripts/path_classification:srcs",
+        "//meta/scripts/releases:releases_lib",
         "//meta/scripts/releases:srcs",
         "//meta/scripts/renovate:srcs",
         "//meta/scripts/scan_completeness:srcs",
