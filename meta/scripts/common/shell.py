@@ -68,8 +68,36 @@ def _masked(text: str) -> tuple[str, str]:
 
 
 def is_operator(word: str) -> bool:
-    """Whether a word from `tokenised_lines` is a shell operator, which ends a command."""
-    return set(word) <= OPERATOR_CHARS
+    """Whether a word from `tokenised_lines` is a shell operator, a redirect included."""
+    return bool(word) and set(word) <= OPERATOR_CHARS
+
+
+def _is_redirect(word: str) -> bool:
+    """Whether an operator redirects, as `>` and `2>&1`'s `>&` do. `<(` opens a command instead."""
+    return bool(set(word) & set("<>")) and set(word) <= set("<>&|")
+
+
+def commands(script: str, keep: Callable[[str], object]) -> Iterator[list[str]]:
+    """The words of each command on the lines of `script` that `keep` accepts.
+
+    An operator ends a command as a newline does, so one command's flags are never read as
+    another's. A redirect does not: it and its target are dropped, and the words after them kept.
+    """
+    for _, words in tokenised_lines(script, keep):
+        command: list[str] = []
+        rest = iter(words)
+        for word in rest:
+            if not is_operator(word):
+                command.append(word)
+            elif _is_redirect(word):
+                # `2>&1` splits as `2`, `>&`, `1`: the digit is the redirect's, not an argument.
+                if command and command[-1].isdigit():
+                    command.pop()
+                next(rest, None)
+            else:
+                yield command
+                command = []
+        yield command
 
 
 # Shells that run the argument of `-c` as a script.

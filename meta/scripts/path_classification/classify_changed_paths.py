@@ -79,24 +79,15 @@ def select(names: list[str]) -> dict[str, tuple[str, ...]]:
 def invocations(script: str) -> list[list[str]]:
     """The argument list of every command in a shell script that runs this module.
 
-    Read by `shell.tokenised_lines`. A newline ends a command, and so does a shell operator — so an
-    `--emit` belonging to some other command is not read as this one's.
+    Read by `shell.commands`, so an `--emit` belonging to some other command is not read as this
+    one's.
     """
-    found = []
-    for _, words in shell.tokenised_lines(script, lambda line: MODULE in line):
-        for start, word in enumerate(words):
-            if word != MODULE:
-                continue
-            argv = []
-            for arg in words[start + 1 :]:
-                if shell.is_operator(arg):
-                    # `2>&1` splits as `2`, `>&`, `1`: the digit is the redirect's, not an argument.
-                    if arg[0] in "<>" and argv and argv[-1].isdigit():
-                        argv.pop()
-                    break
-                argv.append(arg)
-            found.append(argv)
-    return found
+    return [
+        words[start + 1 :]
+        for words in shell.commands(script, lambda line: MODULE in line)
+        for start, word in enumerate(words)
+        if word == MODULE
+    ]
 
 
 def emitted_sets(argv: list[str]) -> list[str]:

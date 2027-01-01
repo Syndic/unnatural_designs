@@ -30,7 +30,7 @@ from collections.abc import Callable
 
 import yaml
 from meta.scripts.common.runfiles_root import RUNFILES_ROOT
-from meta.scripts.common.shell import tokenised_lines
+from meta.scripts.common.shell import commands
 from meta.scripts.common.workflows import job_condition
 
 _WORKFLOW = RUNFILES_ROOT / ".github" / "workflows" / "security.yml"
@@ -60,37 +60,28 @@ _JOBS = yaml.safe_load(_WORKFLOW.read_text(encoding="utf-8"))["jobs"]
 _CODEQL = _JOBS["codeql"]
 
 
-def only_step(what: str, matches: Callable[[dict], object]) -> int:
-    """The index of the job's one step that `matches`, so a test can compare positions too.
+def only_step(what: str, matches: Callable[[dict], object]) -> tuple[int, dict]:
+    """The job's one step that `matches`, after its index, so a test can compare positions too.
 
     Exactly one: with two, what holds of one says nothing about the other.
     """
-    found = [i for i, step in enumerate(_CODEQL["steps"]) if matches(step)]
+    found = [(i, step) for i, step in enumerate(_CODEQL["steps"]) if matches(step)]
     if len(found) != 1:
         raise AssertionError(f"expected one {what} step in the codeql job, found {len(found)}")
     return found[0]
 
 
-def action_step(action: str) -> int:
-    """The index of the step that `uses` an action, at whatever ref it is pinned to."""
+def action_step(action: str) -> tuple[int, dict]:
+    """The step that `uses` an action, at whatever ref it is pinned to, after its index."""
     return only_step(f"`{action}`", lambda step: step.get("uses", "").startswith(action))
 
 
 def report_command(step: dict) -> list[str]:
     """The words of the command in a step that runs the extraction report; empty if none does."""
-    for _, words in tokenised_lines(step.get("run", ""), lambda line: _EXTRACTION_REPORT in line):
+    for words in commands(step.get("run", ""), lambda line: _EXTRACTION_REPORT in line):
         if _EXTRACTION_REPORT in words:
             return words
     return []
-
-
-def report_step() -> int:
-    """The index of the step that runs the extraction report.
-
-    Without it the only record of an extraction failure is `##[error]` lines inside a green job's
-    raw log, which GitHub turns into annotations nobody can read.
-    """
-    return only_step("extraction report", report_command)
 
 
 class MatrixTest(unittest.TestCase):
@@ -128,8 +119,7 @@ class MatrixTest(unittest.TestCase):
 
 class ToolchainStepTest(unittest.TestCase):
     def setUp(self):
-        self.index = action_step(_SETUP_GO)
-        self.step = _CODEQL["steps"][self.index]
+        self.index, self.step = action_step(_SETUP_GO)
 
     def test_toolchain_comes_from_go_work(self):
         self.assertEqual(self.step["with"].get("go-version-file"), "go.work")
@@ -140,7 +130,7 @@ class ToolchainStepTest(unittest.TestCase):
     def test_step_precedes_codeql_init(self):
         self.assertLess(
             self.index,
-            action_step(_CODEQL_INIT),
+            action_step(_CODEQL_INIT)[0],
             "setup-go runs after codeql-action/init, so extraction still gets the runner "
             "image's Go",
         )
@@ -150,23 +140,23 @@ class ExtractionReportStepTest(unittest.TestCase):
     """CodeQL calls a run that read part of the code a success; this step is what says otherwise."""
 
     def setUp(self):
-        self.analyze = action_step(_CODEQL_ANALYZE)
-        self.report = report_step()
+        self.analyze, self.analyze_step = action_step(_CODEQL_ANALYZE)
+        self.report, self.report_step = only_step("extraction report", report_command)
 
     def test_the_report_follows_analyze(self):
         self.assertLess(self.analyze, self.report, "the report reads the SARIF that step writes")
 
     def test_the_report_reads_the_analyze_steps_sarif(self):
         """The SARIF path is an output of that step, so the report needs its `id:` to reach it."""
-        step_id = _CODEQL["steps"][self.analyze].get("id")
+        step_id = self.analyze_step.get("id")
         self.assertIn(
             f"${{{{ steps.{step_id}.outputs.sarif-output }}}}",
-            _CODEQL["steps"][self.report]["env"].values(),
+            self.report_step["env"].values(),
         )
 
     def test_the_report_writes_the_step_summary(self):
         """Annotations are the loud channel; the summary is where the detail has to survive."""
-        words = report_command(_CODEQL["steps"][self.report])
+        words = report_command(self.report_step)
         self.assertIn("--summary", words)
         self.assertEqual(words[words.index("--summary") + 1], "${GITHUB_STEP_SUMMARY}")
 
@@ -179,7 +169,7 @@ class ExtractionReportStepTest(unittest.TestCase):
         """
         self.assertLess(
             self.analyze,
-            action_step(_SETUP_PYTHON),
+            action_step(_SETUP_PYTHON)[0],
             "setup-python runs before extraction, so the python extractor resolves imports "
             "against an interpreter that was not on PATH when the analysis was configured",
         )

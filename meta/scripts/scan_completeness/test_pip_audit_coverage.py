@@ -18,12 +18,11 @@ workspace members, including the root project"), keeping first-party packages ou
 file consumed with `--require-hashes`.
 """
 
-import itertools
 import unittest
 
 import yaml
 from meta.scripts.common.runfiles_root import RUNFILES_ROOT
-from meta.scripts.common.shell import is_operator, tokenised_lines
+from meta.scripts.common.shell import commands
 
 _WORKFLOW = RUNFILES_ROOT / ".github" / "workflows" / "security.yml"
 
@@ -36,15 +35,15 @@ def export_command() -> list[str]:
     Anything but exactly one raises, so a test that a flag is absent cannot pass on no command.
     """
     steps = yaml.safe_load(_WORKFLOW.read_text(encoding="utf-8"))["jobs"]["pip-audit"]["steps"]
-    commands = [
-        list(itertools.takewhile(lambda word: not is_operator(word), words))
+    exports = [
+        words
         for step in steps
-        for _, words in tokenised_lines(step.get("run", ""), lambda line: "uv export" in line)
-        if words[:2] == ["uv", "export"]
+        for words in commands(step.get("run", ""), lambda line: "export" in line)
+        if {"uv", "export"} <= set(words)
     ]
-    if len(commands) != 1:
-        raise AssertionError(f"expected one `uv export` in the pip-audit job, found {commands}")
-    return commands[0]
+    if [words[:2] for words in exports] != [["uv", "export"]]:
+        raise AssertionError(f"expected one plain `uv export` in the pip-audit job, got {exports}")
+    return exports[0]
 
 
 class ExportCoverageTest(unittest.TestCase):

@@ -1,8 +1,9 @@
-"""Covers `shell`, which every reader of a `run:` script reads it with."""
+"""Covers `shell`, which every reader of a `run:` script's commands goes through."""
 
 import unittest
 
 from meta.scripts.common.shell import (
+    commands,
     hands_script_to_shell,
     is_compound,
     is_operator,
@@ -52,12 +53,29 @@ class TokenisedLinesTest(unittest.TestCase):
         self.assertEqual(words, ["a", "&&", "b", "2", ">&", "1", "|", "c"])
 
 
+class CommandsTest(unittest.TestCase):
+    def read(self, script):
+        return list(commands(script, lambda line: True))
+
+    def test_an_operator_ends_a_command(self):
+        self.assertEqual(self.read("run x --a && y --b"), [["run", "x", "--a"], ["y", "--b"]])
+
+    def test_a_redirect_is_dropped_and_does_not_end_the_command(self):
+        for redirect in ("> out.txt", "2>&1", "&>> out.txt", "< in.txt"):
+            with self.subTest(redirect=redirect):
+                self.assertEqual(self.read(f"run x {redirect} --a"), [["run", "x", "--a"]])
+
+    def test_only_kept_lines_are_read(self):
+        kept = commands("echo don't\nrun x", lambda line: "run" in line)
+        self.assertEqual(list(kept), [["run", "x"]])
+
+
 class IsOperatorTest(unittest.TestCase):
     def test_operators_and_words(self):
         for word in ("&&", "|", ";", ">&", "<", "(", ")"):
             with self.subTest(word=word):
                 self.assertTrue(is_operator(word))
-        for word in ("x", "--emit", "2", "a&b"):
+        for word in ("x", "--emit", "2", "a&b", ""):
             with self.subTest(word=word):
                 self.assertFalse(is_operator(word))
 
