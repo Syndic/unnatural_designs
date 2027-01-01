@@ -36,7 +36,7 @@ dependencies = [
     "pyyaml==6.0.5",
     # TODO: delete this dep along with the meta/scripts/smoke_py smoke target once the
     # pip.parse chain has been verified end-to-end.
-    "requests==2.34.1",
+    "requests==2.34.2",
 ]
 
 [tool.uv]
