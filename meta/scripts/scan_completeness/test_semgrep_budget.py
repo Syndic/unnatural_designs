@@ -53,8 +53,7 @@ def semgrep_run_step() -> str:
     """The `semgrep ci` command line from the Semgrep job.
 
     Structural rather than a regex over the file: a `--timeout` anywhere in `security.yml` is not
-    evidence about this step, and #268 is converting the workflow readers off text slicing rather
-    than adding to it.
+    evidence about this step.
     """
     workflow = yaml.safe_load(_WORKFLOW.read_text(encoding="utf-8"))
     steps = workflow["jobs"]["semgrep"]["steps"]

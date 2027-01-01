@@ -18,23 +18,33 @@ workspace members, including the root project"), keeping first-party packages ou
 file consumed with `--require-hashes`.
 """
 
-import re
+import itertools
 import unittest
 
+import yaml
 from meta.scripts.common.runfiles_root import RUNFILES_ROOT
+from meta.scripts.common.shell import is_operator, tokenised_lines
 
 _WORKFLOW = RUNFILES_ROOT / ".github" / "workflows" / "security.yml"
 
 _REQUIRED_FLAGS = ("--all-packages", "--no-emit-workspace")
 
 
-def export_command() -> str:
-    """The `uv export` invocation from the pip-audit job, line continuations folded out."""
-    text = _WORKFLOW.read_text(encoding="utf-8")
-    match = re.search(r"^\s*(uv export\b[\s\S]*?)(?=\n\s*- name:|\n\s*-\s+uses:)", text, re.M)
-    if match is None:
-        raise AssertionError("no `uv export` invocation in security.yml")
-    return " ".join(match.group(1).replace("\\\n", " ").split())
+def export_command() -> list[str]:
+    """The words of the pip-audit job's one `uv export` command.
+
+    Anything but exactly one raises, so a test that a flag is absent cannot pass on no command.
+    """
+    steps = yaml.safe_load(_WORKFLOW.read_text(encoding="utf-8"))["jobs"]["pip-audit"]["steps"]
+    commands = [
+        list(itertools.takewhile(lambda word: not is_operator(word), words))
+        for step in steps
+        for _, words in tokenised_lines(step.get("run", ""), lambda line: "uv export" in line)
+        if words[:2] == ["uv", "export"]
+    ]
+    if len(commands) != 1:
+        raise AssertionError(f"expected one `uv export` in the pip-audit job, found {commands}")
+    return commands[0]
 
 
 class ExportCoverageTest(unittest.TestCase):
@@ -61,25 +71,19 @@ class ExportCoverageTest(unittest.TestCase):
         """`--no-emit-project` drops only the root, so alongside `--all-packages` it is a bug."""
         self.assertNotIn("--no-emit-project", self.command)
 
-    def test_the_command_was_actually_read(self):
-        """Non-vacuity guard: a regex that matched nothing would satisfy the negative test above."""
-        self.assertTrue(self.command.startswith("uv export "), self.command)
-        self.assertIn("--output-file", self.command, "the export's own contract, not this test's")
-
 
 class WorkflowPinTest(unittest.TestCase):
     """The comment at the step is the only place a reader learns why the flags are there."""
 
-    def test_the_step_explains_the_flags(self):
-        text = _WORKFLOW.read_text(encoding="utf-8")
+    def test_the_workflow_explains_the_flags(self):
+        # Read as text, since a YAML parse drops comments.
+        lines = _WORKFLOW.read_text(encoding="utf-8").splitlines()
+        comments = [line for line in lines if line.lstrip().startswith("#")]
         for flag in _REQUIRED_FLAGS:
             with self.subTest(flag=flag):
-                # Named in prose somewhere other than the command line itself.
-                self.assertGreater(
-                    text.count(flag),
-                    1,
-                    f"{flag} appears only in the command; a reader deleting it finds no reason "
-                    "not to",
+                self.assertTrue(
+                    any(flag in comment for comment in comments),
+                    f"no comment names {flag}; a reader deleting it finds no reason not to",
                 )
 
 

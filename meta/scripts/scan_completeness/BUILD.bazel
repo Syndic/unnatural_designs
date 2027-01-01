@@ -46,6 +46,8 @@ py_test(
     main = "test_codeql_toolchain.py",
     deps = [
         "//meta/scripts/common:runfiles_root_lib",
+        "//meta/scripts/common:shell_lib",
+        "//meta/scripts/common:workflows_lib",
         requirement("pyyaml"),
     ],
 )
@@ -121,5 +123,9 @@ py_test(
     srcs = ["test_pip_audit_coverage.py"],
     data = ["//:.github/workflows/security.yml"],
     main = "test_pip_audit_coverage.py",
-    deps = ["//meta/scripts/common:runfiles_root_lib"],
+    deps = [
+        "//meta/scripts/common:runfiles_root_lib",
+        "//meta/scripts/common:shell_lib",
+        requirement("pyyaml"),
+    ],
 )
