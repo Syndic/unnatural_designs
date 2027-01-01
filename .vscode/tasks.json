@@ -10,7 +10,6 @@
   "tasks": [
     {
       "label": "check: modules",
-      "// Why uv run": "The only check that imports a third-party package (PyYAML, to parse workflow matrices). Its siblings stay on bare python3. `--frozen` uses the committed lock as-is.",
       "type": "shell",
       "command": "uv",
       "args": [
@@ -100,8 +99,14 @@
     {
       "label": "check: python version",
       "type": "shell",
-      "command": "python3",
-      "args": ["-m", "meta.scripts.tree_checks.check_python_version"],
+      "command": "uv",
+      "args": [
+        "run",
+        "--frozen",
+        "python3",
+        "-m",
+        "meta.scripts.tree_checks.check_python_version"
+      ],
       "presentation": {
         "reveal": "silent",
         "panel": "dedicated",

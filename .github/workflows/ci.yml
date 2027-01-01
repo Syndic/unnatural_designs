@@ -68,10 +68,8 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version-file: .python-version
-      # `uv run`, unlike the other check jobs' bare `python3`: this is the one script that
-      # imports a third-party package (PyYAML, to parse workflow matrices rather than
-      # pattern-match them). `--frozen` uses the committed lock as-is — the script's own
-      # `uv lock --check` is what polices its freshness.
+      # `uv run` or a bare `python3`, here and in the jobs below: meta/scripts/README.md has the
+      # rule. `--frozen` leaves the lock's freshness to the script's own `uv lock --check`.
       - run: uv run --frozen python3 -m meta.scripts.tree_checks.check_modules
 
   go-work-check:
@@ -106,8 +104,6 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version-file: .python-version
-      # `uv run`, for the same reason modules-check above uses it: this guard reads steps out of
-      # workflow YAML via `workflows.py` (PyYAML) rather than pattern-matching lines.
       - run: uv run --frozen python3 -m meta.scripts.tree_checks.check_python_version
 
   secrets-check:
@@ -345,7 +341,7 @@ jobs:
       # blocks with any pyflakes on PATH, which nothing here pins.
       - run: actionlint -pyflakes=
       # actionlint reads only .github/workflows/, so composite actions' `run:` steps get the same
-      # shellcheck pass from this script. `uv run` for PyYAML, as modules-check does.
+      # shellcheck pass from this script.
       # `!cancelled()` so these still run when the actionlint step above fails: both sets of
       # findings show up together, rather than this one only after that one is fixed.
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2

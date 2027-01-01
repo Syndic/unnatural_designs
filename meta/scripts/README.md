@@ -26,8 +26,12 @@ exists and has a `__main__` guard.
 
 **`uv run` or a bare `python3`.** A module whose imports reach a third-party package — PyYAML
 through [`common/workflows.py`](common/workflows.py), say — runs under `uv run`, with `--frozen` to
-use the committed lock as-is. Every other module runs on a bare `python3`, so the job that runs it
-needs no dependency install.
+use the committed lock as-is. Every other module runs on a bare `python3`, because `uv run` makes a
+script depend on uv accepting `uv.lock` and on the packages in it installing. The Renovate helper
+runs scripts before it regenerates `uv.lock`, so a lock naming a package file that is gone would
+stop the job that repairs it; and jobs holding credentials would install packages their scripts
+never use. `test_callers.py` fails a caller that needs `uv run` and lacks it, by following the
+module's imports. It does not report `uv run` where nothing needs it.
 
 **A test with "no script half"** is a guard on its own: most guards here are a module plus the
 test covering it, and one with no module beside it holds the tree to its rule from the test itself.

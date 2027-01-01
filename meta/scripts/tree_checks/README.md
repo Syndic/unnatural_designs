@@ -59,6 +59,11 @@ It reads steps through `common/workflows.py` for the same reason `check_modules.
 that way, and it covers `.github/actions/*/action.yml` alongside `.github/workflows/*.yml` — a step
 pins the level wherever it lives.
 
+Two disagreements stop uv before the check starts, because uv reads those pins itself: a
+`.python-version` naming a Python the devcontainer lacks, and a `requires-python` that excludes the
+one it has. uv's own error is then the only report, and the editor task does not show it, since it
+is not in the format the problem matcher reads.
+
 Two step shapes are rejected outright rather than interpreted. **Both inputs on one step**, because
 `setup-python` prefers `python-version` and merely warns about the file, so `.python-version` reads
 as the source while doing nothing — and an expression that resolves empty flips the action back to
