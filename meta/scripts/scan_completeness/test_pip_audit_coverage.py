@@ -22,7 +22,7 @@ import unittest
 
 import yaml
 from meta.scripts.common.runfiles_root import RUNFILES_ROOT
-from meta.scripts.common.shell import commands
+from meta.scripts.common.shell_commands import commands
 
 _WORKFLOW = RUNFILES_ROOT / ".github" / "workflows" / "security.yml"
 

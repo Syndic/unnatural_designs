@@ -15,7 +15,8 @@ path builds it from `RUNFILES_ROOT`. Its library is visible beyond `//meta/scrip
 `.resolve()`d is its docstring; tests reading generated data deps fail if that ever changes.
 
 `shell.py` reads commands out of a `run:` script, so every reader of one agrees on what a command
-is; `test_shell.py` covers it.
+is; `test_shell.py` covers it. `shell_commands.py` splits a script into those commands for the tests
+that look for one, and only tests can depend on it; `test_shell_commands.py` covers it.
 
 `jsonc.py` reads JSON with comments, and is visible to `.devcontainer/` too; `test_jsonc.py` covers
 it.

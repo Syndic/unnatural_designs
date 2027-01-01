@@ -4,7 +4,7 @@ Test support: a step's wiring is checked against what it asks the classifier for
 and its command line both come from the classifier itself, so neither is restated here.
 """
 
-from meta.scripts.common import shell
+from meta.scripts.common.shell_commands import commands
 from meta.scripts.path_classification import classify_changed_paths
 
 # What a caller passes to `python3 -m`.
@@ -19,7 +19,7 @@ def invocations(script: str) -> list[list[str]]:
     """
     return [
         words[start + 1 :]
-        for words in shell.commands(script, lambda line: MODULE in line)
+        for words in commands(script, lambda line: MODULE in line)
         for start, word in enumerate(words)
         if word == MODULE
     ]

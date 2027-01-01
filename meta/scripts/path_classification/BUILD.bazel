@@ -118,7 +118,7 @@ py_library(
     visibility = ["//meta/scripts:__subpackages__"],
     deps = [
         ":classify_changed_paths_lib",
-        "//meta/scripts/common:shell_lib",
+        "//meta/scripts/common:shell_commands_lib",
     ],
 )
 

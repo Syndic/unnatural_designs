@@ -69,28 +69,6 @@ def is_operator(word: str) -> bool:
     return bool(word) and set(word) <= OPERATOR_CHARS
 
 
-def _is_redirect(word: str) -> bool:
-    """Whether an operator redirects, as `>` and `2>&1`'s `>&` do. `<(` opens a command instead."""
-    return bool(set(word) & set("<>")) and set(word) <= set("<>&|")
-
-
-def commands(script: str, keep: Callable[[str], object]) -> Iterator[list[str]]:
-    """The words of each command on the lines of `script` that `keep` accepts.
-
-    An operator ends a command as a newline does, so one command's flags are never read as
-    another's. A redirect does not: it and its target are dropped, and the words after them kept.
-    """
-    for _, words in tokenised_lines(script, keep):
-        command: list[str] = []
-        for word in words:
-            if is_operator(word) and not _is_redirect(word):
-                yield _without_redirections(command)
-                command = []
-            else:
-                command.append(word)
-        yield _without_redirections(command)
-
-
 # Shells that run the argument of `-c` as a script.
 SHELLS = frozenset({"sh", "bash", "zsh", "dash", "ksh"})
 
@@ -136,7 +114,7 @@ def hands_script_to_shell(command: str) -> bool:
     """Whether a `command` that is not compound runs `<shell> -c`, gives a shell a here-string to
     read as its script, or is an `eval`."""
     words = [w for _, line in tokenised_lines(_without_expressions(command), bool) for w in line]
-    argv = _without_redirections(words)
+    argv = without_redirections(words)
     program = next(
         (w for w in argv if not _ASSIGNMENT_RE.fullmatch(w) and w not in _BUILTIN_PREFIXES), None
     )
@@ -186,7 +164,7 @@ def _takes_script(args: Iterator[str | None], *, here_string: bool) -> bool:
     return here_string
 
 
-def _without_redirections(words: Sequence[str]) -> list[str]:
+def without_redirections(words: Sequence[str]) -> list[str]:
     """`words` without each redirection: its operator, its target and its file descriptor."""
     kept: list[str] = []
     remaining = iter(words)
