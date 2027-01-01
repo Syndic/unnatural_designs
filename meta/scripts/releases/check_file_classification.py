@@ -12,11 +12,10 @@ Usage: python3 -m meta.scripts.releases.check_file_classification
 
 from __future__ import annotations
 
-import subprocess
 import sys
 from collections.abc import Iterable, Mapping
 
-from meta.scripts.common.workspace import exit_status, workspace_root
+from meta.scripts.common.workspace import exit_status, tracked_files, workspace_root
 from meta.scripts.path_classification.repository_file_pattern_set import REPO
 from meta.scripts.releases.sources import SOURCE_SETS, matches, source_patterns
 from meta.scripts.releases.ware_registry import WARES, Ware
@@ -48,16 +47,8 @@ def findings(
     return found
 
 
-def tracked_files() -> list[str]:
-    """Every path git tracks, relative to the repository root."""
-    result = subprocess.run(
-        ["git", "ls-files", "-z"], capture_output=True, text=True, check=True, cwd=workspace_root()
-    )
-    return [path for path in result.stdout.split("\0") if path]
-
-
 def main() -> int:
-    files = tracked_files()
+    files = tracked_files(workspace_root())
     found = findings(files, WARES, SOURCE_SETS, REPO)
     for line in found:
         print(line)

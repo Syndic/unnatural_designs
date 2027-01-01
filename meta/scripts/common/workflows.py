@@ -1,5 +1,6 @@
 """Reads GitHub Actions YAML structurally: module matrices, step inputs, the mappings that hold
-steps, and the `needs:`/`if:` of a job already loaded as a mapping.
+steps, and the `needs:`/`if:` of a job already loaded as a mapping. Reads the hooks out of
+pre-commit's config the same way.
 
 Split out of `workspace.py` so the YAML dependency lands only on the modules that read workflows.
 
@@ -185,12 +186,16 @@ class Step(NamedTuple):
     `matrix` travels with the step because a `${{ matrix.x }}` input is only checkable against
     the axis it names, and that axis lives two levels up. Empty for a composite action, which
     has no `strategy:` — and where a `matrix.` reference would not resolve at run time either.
+
+    `job` and `name` are as `RunStep` has them.
     """
 
     uses: str | None
     line: int
     inputs: dict[str, tuple[str | None, int]]
     matrix: dict[str, list[str]]
+    job: str
+    name: str | None
 
 
 def _matrix_axes(job: yaml.Node | None) -> dict[str, list[str]]:
@@ -267,28 +272,48 @@ def _single_key_entries(
     return found
 
 
-def _step_nodes(root: yaml.Node | None) -> list[tuple[yaml.Node, dict[str, list[str]]]]:
-    """Step nodes, paired with their job's matrix axes.
+# What a composite action's steps are held by, where a workflow's are held by a job.
+_ACTION_CONTAINER: Final = "runs"
+
+
+class _StepNode(NamedTuple):
+    node: yaml.Node
+    job: str
+    matrix: dict[str, list[str]]
+
+    @property
+    def name(self) -> str | None:
+        return _scalar(self.node, "name") or _scalar(self.node, "id")
+
+
+def _scalar(node: yaml.Node | None, key: str) -> str | None:
+    """The value of `key` in a mapping, or None when it is absent or not a plain string."""
+    found = _lookup(node, key)
+    return found[1].value if found and isinstance(found[1], yaml.ScalarNode) else None
+
+
+def _step_nodes(root: yaml.Node | None) -> list[_StepNode]:
+    """Step nodes, with the job that holds each and that job's matrix axes.
 
     Workflow `jobs.*.steps` and composite-action `runs.steps` in one walk, because the two file
     kinds are the same question asked twice: a step is a step whether a job or a composite action
     holds it, and a guard that reads only one of them has a blind spot exactly where nobody looks.
     """
-    found: list[tuple[yaml.Node, dict[str, list[str]]]] = []
-    containers: list[tuple[yaml.Node, dict[str, list[str]]]] = []
+    found: list[_StepNode] = []
+    containers: list[tuple[yaml.Node, str, dict[str, list[str]]]] = []
 
     jobs = _lookup(root, "jobs")
     if jobs is not None:
-        containers.extend((job, _matrix_axes(job)) for _, job in _pairs(jobs[1]))
+        containers.extend((job, key.value, _matrix_axes(job)) for key, job in _pairs(jobs[1]))
 
-    runs = _lookup(root, "runs")
+    runs = _lookup(root, _ACTION_CONTAINER)
     if runs is not None:
-        containers.append((runs[1], {}))
+        containers.append((runs[1], _ACTION_CONTAINER, {}))
 
-    for container, axes in containers:
+    for container, job, axes in containers:
         block = _lookup(container, "steps")
         if block is not None and isinstance(block[1], yaml.SequenceNode):
-            found.extend((node, axes) for node in block[1].value)
+            found.extend(_StepNode(node, job, axes) for node in block[1].value)
     return found
 
 
@@ -319,14 +344,10 @@ def action_steps(yaml_file: Path) -> tuple[list[Step], dict[int, str]]:
         return [], problems
 
     collected: list[Step] = []
-    for node, axes in _step_nodes(root):
+    for step in _step_nodes(root):
+        node = step.node
         if not isinstance(node, yaml.MappingNode):
             continue
-
-        uses_pair = _lookup(node, "uses")
-        uses = None
-        if uses_pair is not None and isinstance(uses_pair[1], yaml.ScalarNode):
-            uses = uses_pair[1].value
 
         inputs: dict[str, tuple[str | None, int]] = {}
         with_pair = _lookup(node, "with")
@@ -335,7 +356,9 @@ def action_steps(yaml_file: Path) -> tuple[list[Step], dict[int, str]]:
                 value = value_node.value if isinstance(value_node, yaml.ScalarNode) else None
                 inputs[key_node.value] = (value, _line(key_node))
 
-        collected.append(Step(uses, _line(node), inputs, axes))
+        collected.append(
+            Step(_scalar(node, "uses"), _line(node), inputs, step.matrix, step.job, step.name)
+        )
     return collected, problems
 
 
@@ -360,12 +383,15 @@ class RunStep(NamedTuple):
     """A `run:` step's script, with the nodes a caller needs to place a finding in the file.
 
     `line` is the `run:` key's 1-based line, and `shell` the step's `shell:` value, or None when
-    it is absent or not a plain string.
+    it is absent or not a plain string. `job` is the id of the job holding the step, or `runs` in a
+    composite action, and `name` the step's `name:`, or its `id:` when it has no name.
     """
 
     line: int
     value: yaml.Node
     shell: str | None
+    job: str
+    name: str | None
 
 
 def run_steps(yaml_file: Path) -> tuple[list[RunStep], dict[int, str]]:
@@ -376,14 +402,50 @@ def run_steps(yaml_file: Path) -> tuple[list[RunStep], dict[int, str]]:
     """
     root, problems = _compose(yaml_file)
     found: list[RunStep] = []
-    for node, _ in _step_nodes(root):
-        run = _lookup(node, "run")
+    for step in _step_nodes(root):
+        run = _lookup(step.node, "run")
         if run is None:
             continue
-        shell = _lookup(node, "shell")
-        value = shell[1].value if shell and isinstance(shell[1], yaml.ScalarNode) else None
-        found.append(RunStep(_line(run[0]), run[1], value))
+        shell = _scalar(step.node, "shell")
+        found.append(RunStep(_line(run[0]), run[1], shell, step.job, step.name))
     return found, problems
+
+
+class Hook(NamedTuple):
+    """One pre-commit hook: its id, its `entry:` with that key's 1-based line, and its `args:`."""
+
+    id: str | None
+    entry: str
+    line: int
+    args: list[str | None]
+
+
+def precommit_hooks(config: Path) -> tuple[list[Hook], dict[int, str]]:
+    """Every hook in a pre-commit config that has an `entry:`.
+
+    An argument that is not a plain string is None, as an input is in `action_steps`.
+    """
+    root, problems = _compose(config)
+    found: list[Hook] = []
+    for repo in _items(root, "repos"):
+        for hook in _items(repo, "hooks"):
+            entry = _lookup(hook, "entry")
+            if entry is None:
+                continue
+            if not isinstance(entry[1], yaml.ScalarNode):
+                problems[_line(entry[0])] = "`entry:` is not a plain string"
+                continue
+            args = [
+                a.value if isinstance(a, yaml.ScalarNode) else None for a in _items(hook, "args")
+            ]
+            found.append(Hook(_scalar(hook, "id"), entry[1].value, _line(entry[0]), args))
+    return found, problems
+
+
+def _items(node: yaml.Node | None, key: str) -> list[yaml.Node]:
+    """The items of the list at `key` in a mapping; empty when there is none."""
+    found = _lookup(node, key)
+    return found[1].value if found and isinstance(found[1], yaml.SequenceNode) else []
 
 
 def composite_action_files(root: Path) -> list[Path]:
@@ -418,9 +480,9 @@ def step_containers(yaml_file: Path) -> list[StepContainer]:
         for job_id, body in (loaded.get("jobs") or {}).items()
         if isinstance(body, dict)
     ]
-    runs = loaded.get("runs")
+    runs = loaded.get(_ACTION_CONTAINER)
     if isinstance(runs, dict) and "steps" in runs:
-        found.append(StepContainer("runs", runs["steps"] or [], loaded))
+        found.append(StepContainer(_ACTION_CONTAINER, runs["steps"] or [], loaded))
     return found
 
 

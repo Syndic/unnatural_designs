@@ -252,7 +252,8 @@ def check_workflows(root: Path, version: str | None = None) -> list[str]:
         for lineno, message in sorted(parse_problems.items()):
             problems.append(_problem(rel, lineno, (1, 2), message))
 
-        for uses, step_line, inputs, matrix in steps:
+        for step in steps:
+            uses, inputs = step.uses, step.inputs
             if uses is None or not uses.startswith(f"{_SETUP_PYTHON}@"):
                 continue
 
@@ -287,7 +288,7 @@ def check_workflows(root: Path, version: str | None = None) -> list[str]:
             elif literal is not None:
                 value, lineno = literal
                 cols = col_range(path, lineno, "python-version")
-                message = _literal_problem(value, matrix, version)
+                message = _literal_problem(value, step.matrix, version)
                 if message is not None:
                     problems.append(_problem(rel, lineno, cols, message))
             else:
@@ -300,7 +301,7 @@ def check_workflows(root: Path, version: str | None = None) -> list[str]:
                 problems.append(
                     _problem(
                         rel,
-                        step_line,
+                        step.line,
                         (1, 2),
                         f"setup-python step names no version input; it would find {PIN_FILE} "
                         f"only by cwd lookup, which a `working-directory:` or a nested "

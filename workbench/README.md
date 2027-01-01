@@ -13,7 +13,8 @@ than `//tools/`.
 - **Each tool has a README** saying what it does, how to run it, and how it was last checked. Tests
   are optional, and a tool without them says so.
 - **Lint still applies.** CI runs `ruff` over the whole tree and `shellcheck` over every `*.sh`, so
-  workbench code passes both. `ty` covers only `meta/` and `tools/`.
+  workbench code passes both, and refuses new shell here as everywhere. `ty` covers only `meta/` and
+  `tools/`.
 - **No Bazel build is required.** A tool may be a script run directly.
 - **Some tools run on the macOS host,** because they need hardware or permissions the devcontainer
   can't reach: Bluetooth, the camera, Apple's SDKs. Everything else runs in the devcontainer like

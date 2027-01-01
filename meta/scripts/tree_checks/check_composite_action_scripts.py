@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 import yaml
+from meta.scripts.common.shell import EXPRESSION_RE
 from meta.scripts.common.workflows import RunStep, composite_action_files, run_steps
 from meta.scripts.common.workspace import exit_status, workspace_root
 
@@ -36,7 +37,6 @@ _LINTED = frozenset({"bash", "sh"})
 # Shells that run something other than shell script, so shellcheck has nothing to say about them.
 _NOT_SHELL = frozenset({"cmd", "powershell", "pwsh", "python"})
 
-_EXPRESSION_RE = re.compile(r"\$\{\{.*?\}\}", re.S)
 # How actionlint words a shellcheck finding; its line and column are relative to the script.
 _FINDING_RE = re.compile(
     r"^shellcheck reported issue in this script: "
@@ -126,7 +126,7 @@ def body_position(body: str, line: int, column: int) -> tuple[int, int]:
     masked: list[str] = []
     origin: list[int] = []  # body offset of each masked character
     pos = 0
-    for match in _EXPRESSION_RE.finditer(body):
+    for match in EXPRESSION_RE.finditer(body):
         masked.append(body[pos : match.start()])
         origin.extend(range(pos, match.start()))
         width = len(match.group().encode())

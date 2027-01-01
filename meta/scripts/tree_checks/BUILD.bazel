@@ -108,6 +108,7 @@ py_library(
     name = "check_composite_action_scripts_lib",
     srcs = ["check_composite_action_scripts.py"],
     deps = [
+        "//meta/scripts/common:shell_lib",
         "//meta/scripts/common:workflows_lib",
         "//meta/scripts/common:workspace_lib",
         requirement("pyyaml"),
@@ -138,6 +139,38 @@ py_test(
         "//meta/scripts/common:workflows_lib",
         requirement("pyyaml"),
     ],
+)
+
+py_library(
+    name = "check_shell_allowlist_lib",
+    srcs = [
+        "check_shell_allowlist.py",
+        "shell_allowlist.py",
+    ],
+    deps = [
+        "//meta/scripts/common:jsonc_lib",
+        "//meta/scripts/common:shell_lib",
+        "//meta/scripts/common:workflows_lib",
+        "//meta/scripts/common:workspace_lib",
+        requirement("pyyaml"),
+    ],
+)
+
+py_binary(
+    name = "check_shell_allowlist",
+    srcs = ["check_shell_allowlist.py"],
+    main = "check_shell_allowlist.py",
+    deps = [":check_shell_allowlist_lib"],
+)
+
+# Fixtures only: the run over the real tree is the CI job's, since no target here holds every
+# tracked file.
+py_test(
+    name = "test_check_shell_allowlist",
+    size = "small",
+    srcs = ["test_check_shell_allowlist.py"],
+    main = "test_check_shell_allowlist.py",
+    deps = [":check_shell_allowlist_lib"],
 )
 
 py_library(

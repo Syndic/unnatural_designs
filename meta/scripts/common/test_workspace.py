@@ -4,10 +4,13 @@ Every helper is covered here and only here. A consumer's own suite tests that it
 helper — `main()` routing through `exit_status`, a walker skipping `bazel-*` — not the helper.
 """
 
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
+from meta.scripts.common import workspace
 from meta.scripts.common.workspace import (
     col_range,
     exit_status,
@@ -16,6 +19,7 @@ from meta.scripts.common.workspace import (
     find_python_projects,
     is_skipped,
     registered_modules,
+    tracked_files,
 )
 
 
@@ -33,6 +37,16 @@ def write_pyproject(root: Path, rel_path: str) -> None:
 
 def write_go_work(root: Path, content: str) -> None:
     (root / "go.work").write_text(content)
+
+
+class TestTrackedFiles(unittest.TestCase):
+    def test_paths_are_read_from_git_whole(self):
+        # NUL-separated, so a path git would otherwise quote arrives as it is on disk.
+        listed = subprocess.CompletedProcess([], 0, stdout="a.txt\0dir/b c.txt\0", stderr="")
+        with patch.object(workspace.subprocess, "run", return_value=listed) as run:
+            self.assertEqual(tracked_files(Path("/repo")), ["a.txt", "dir/b c.txt"])
+        self.assertEqual(run.call_args.args[0], ["git", "ls-files", "-z"])
+        self.assertEqual(run.call_args.kwargs["cwd"], Path("/repo"))
 
 
 class TestExitStatus(unittest.TestCase):

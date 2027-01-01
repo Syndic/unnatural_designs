@@ -41,6 +41,7 @@ import unittest
 from pathlib import Path
 
 import yaml
+from meta.scripts.common.jsonc import strip_jsonc
 from meta.scripts.common.runfiles_root import RUNFILES_ROOT
 from meta.scripts.derived_files.sync_base_image_pin import pinned_digest
 from meta.scripts.renovate.custom_managers import extracted
@@ -94,64 +95,6 @@ _CHOWN_LOOP_RE = re.compile(
 # ownership hypothesis by hand — does not read as one.
 _CHOWN_OF_LOOP_VAR_RE = re.compile(r'\bchown\b[^;&|\n]*"\$volume_target"')
 _SHELL_COMMENT_LINE_RE = re.compile(r"^\s*#.*$", re.MULTILINE)
-
-
-def scan_outside_comments(text: str):
-    """Yield `(char, in_string)` for every character of `text` that is not in a comment.
-
-    `in_string` covers the quotes themselves, so a `//` inside a JSON string value is data
-    and a `,` inside one is never mistaken for a trailing comma.
-    """
-    i, n, in_string = 0, len(text), False
-    while i < n:
-        ch = text[i]
-        if in_string:
-            yield ch, True
-            if ch == "\\" and i + 1 < n:
-                yield text[i + 1], True
-                i += 2
-                continue
-            if ch == '"':
-                in_string = False
-            i += 1
-            continue
-        if ch == '"':
-            in_string = True
-            yield ch, True
-            i += 1
-            continue
-        if text.startswith("//", i):
-            nl = text.find("\n", i)
-            i = n if nl == -1 else nl
-            continue
-        if text.startswith("/*", i):
-            end = text.find("*/", i + 2)
-            i = n if end == -1 else end + 2
-            continue
-        yield ch, False
-        i += 1
-
-
-def strip_jsonc(text: str) -> str:
-    """Turn JSONC (comments + trailing commas, which devcontainer.json uses) into JSON."""
-    chars = list(scan_outside_comments(text))
-
-    # Next significant character strictly after each index, precomputed in one reverse pass:
-    # a trailing comma is one whose next significant character closes a container. Whitespace
-    # *inside* a string stays significant, so a `,` in a string value is never a candidate.
-    next_significant: list[str | None] = [None] * len(chars)
-    nxt: str | None = None
-    for idx in range(len(chars) - 1, -1, -1):
-        next_significant[idx] = nxt
-        ch, in_string = chars[idx]
-        if in_string or not ch.isspace():
-            nxt = ch
-
-    return "".join(
-        ch
-        for idx, (ch, in_string) in enumerate(chars)
-        if not (ch == "," and not in_string and next_significant[idx] in ("}", "]"))
-    )
 
 
 def parse_local_env(value: str) -> tuple[str, str | None]:
@@ -250,36 +193,6 @@ def parse_from(argument: str) -> tuple[str, str | None]:
     if len(parts) >= 3 and parts[1].upper() == "AS":
         return parts[0], parts[2]
     return parts[0], None
-
-
-class TestJsoncReader(unittest.TestCase):
-    """The reader the config assertions stand on; a lenient one would make them vacuous."""
-
-    def test_line_comment_is_dropped(self):
-        self.assertEqual(json.loads(strip_jsonc('{\n// note\n"a": 1\n}')), {"a": 1})
-
-    def test_block_comment_is_dropped(self):
-        self.assertEqual(json.loads(strip_jsonc('{/* note */"a": 1}')), {"a": 1})
-
-    def test_double_slash_inside_a_string_survives(self):
-        # The failure this prevents: eating the rest of the line from a URL or an image
-        # reference, which turns a real assertion into a parse error or a missing key.
-        self.assertEqual(
-            json.loads(strip_jsonc('{"a": "https://example.test/x", "b": 1}')),
-            {"a": "https://example.test/x", "b": 1},
-        )
-
-    def test_trailing_comma_is_dropped(self):
-        self.assertEqual(json.loads(strip_jsonc('{"a": [1, 2,],}')), {"a": [1, 2]})
-
-    def test_comma_inside_a_string_before_a_brace_survives(self):
-        self.assertEqual(json.loads(strip_jsonc('{"a": "x,}"}')), {"a": "x,}"})
-
-    def test_escaped_quote_does_not_end_the_string(self):
-        self.assertEqual(
-            json.loads(strip_jsonc(r'{"a": "he said \"//\"", "b": 2}')),
-            {"a": 'he said "//"', "b": 2},
-        )
 
 
 # Settings namespace -> the extension that contributes it. There is no offline registry for

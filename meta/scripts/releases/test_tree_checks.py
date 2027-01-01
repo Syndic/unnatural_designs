@@ -284,16 +284,6 @@ class TestExitStatus(_Tree):
         self.assertEqual(self.classification_status("images/base/a.sh", "README.md"), 0)
         self.assertEqual(self.classification_status("images/base/a.sh", "newdir/x"), 1)
 
-    def test_tracked_files_are_read_from_git_whole(self):
-        # NUL-separated, so a path git would otherwise quote arrives as it is on disk.
-        listed = subprocess.CompletedProcess([], 0, stdout="a.txt\0dir/b c.txt\0", stderr="")
-        with (
-            patch.object(check_file_classification, "workspace_root", return_value=self.root),
-            patch.object(check_file_classification.subprocess, "run", return_value=listed) as run,
-        ):
-            self.assertEqual(check_file_classification.tracked_files(), ["a.txt", "dir/b c.txt"])
-        self.assertEqual(run.call_args.args[0], ["git", "ls-files", "-z"])
-
 
 class TestTheRealRegistry(unittest.TestCase):
     """What the fixtures cannot say: that the base image is registered as the issue has it."""

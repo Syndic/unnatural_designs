@@ -57,6 +57,7 @@ _CONTENT = {
     "ruff": "Python source",
     "ty": "Python source",
     "shellcheck": "shell scripts",
+    "shell-allowlist-check": "the shell in scripts, workflows, actions, tool config and Python",
     "actionlint": "the programs in workflow files: expressions, and shell in `run:` blocks",
     "build-and-test-per-target": "everything, per Linux platform",
     "build-and-test-darwin": "everything, on darwin_arm64",

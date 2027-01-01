@@ -1,8 +1,14 @@
-"""Covers `shell`, which the classifier and `test_callers` both read `run:` scripts with."""
+"""Covers `shell`, which every reader of a `run:` script reads it with."""
 
 import unittest
 
-from meta.scripts.common.shell import is_operator, tokenised_lines
+from meta.scripts.common.shell import (
+    hands_script_to_shell,
+    is_compound,
+    is_operator,
+    runs_inline_script,
+    tokenised_lines,
+)
 
 
 class TokenisedLinesTest(unittest.TestCase):
@@ -54,6 +60,127 @@ class IsOperatorTest(unittest.TestCase):
         for word in ("x", "--emit", "2", "a&b"):
             with self.subTest(word=word):
                 self.assertFalse(is_operator(word))
+
+
+class IsCompoundTest(unittest.TestCase):
+    def test_more_than_one_command(self):
+        for script in (
+            "a && b",
+            "a || b",
+            "a; b",
+            "a | b",
+            "a |& b",
+            "a &",
+            "a > log 2>&1 &",
+            "a\nb",
+            "# why\na",
+            "a\n# why",
+            "echo $(date)",
+            'echo "v=$(date)" >> out',
+            "echo `date`",
+            'echo "`date`"',
+            "mapfile -t x < <(a)",
+            "a > >(b)",
+            "(a)",
+            "echo a#b; c",
+            "echo \\' ; b \\'",
+            "echo a \\\\\nb",
+            "echo 'never closed",
+        ):
+            with self.subTest(script=script):
+                self.assertTrue(is_compound(script))
+
+    def test_one_command(self):
+        for script in (
+            "pytest -v\n",
+            "a \\\n  --b \\\n  --c\n",
+            'echo "x" >> "$OUT"',
+            "a > log 2>&1",
+            "a &> log",
+            "a &>> log",
+            "a >| log",
+            'a <<< "$X"',
+            "grep -E 'a|b;c' file",
+            'echo "a; (b) && c"',
+            "echo '$(x)' '`y`'",
+            'echo "\\$5; \\"b\\""',
+            "echo a\\;b",
+            "a  # then; it's (b)",
+            "a ${{ x || 'y' }} ${{ needs.b.result && (c) }}",
+            "a ${{ x\n  && y }}",
+        ):
+            with self.subTest(script=script):
+                self.assertFalse(is_compound(script))
+
+
+class HandsScriptToShellTest(unittest.TestCase):
+    def test_a_shell_given_a_script(self):
+        for command in (
+            "bash -c 'a && b'",
+            "/bin/sh -ec a",
+            "env FOO=1 bash -c a",
+            "docker run --rm image bash -c a",
+            "bash -e -c a",
+            "bash -o pipefail -c a",
+            "bash --noprofile --norc -eo pipefail -c a",
+            "bash --rcfile x -c a",
+            "zsh +x -c a",
+            "bash 2> log -c a",
+            "docker run --rm --entrypoint bash img -c 'a && b'",
+            "docker run --rm --entrypoint=/bin/bash img -c 'a && b'",
+            "docker run --entrypoint bash -v a:b img -ec a",
+        ):
+            with self.subTest(command=command):
+                self.assertTrue(hands_script_to_shell(command))
+
+    def test_a_shell_given_a_here_string(self):
+        for command in (
+            "bash <<< 'a; b'",
+            "bash<<<a",
+            "<<< 'a; b' bash",
+            "bash -eu 2> log <<< 'a; b'",
+            "bash -s one <<< 'a; b'",
+            "docker run -i image bash <<< 'a; b'",
+            "docker run -i --entrypoint bash image <<< 'a; b'",
+        ):
+            with self.subTest(command=command):
+                self.assertTrue(hands_script_to_shell(command))
+
+    def test_an_eval(self):
+        for command in ("eval 'a && b'", 'X=1 eval "$Y"', "command eval a"):
+            with self.subTest(command=command):
+                self.assertTrue(hands_script_to_shell(command))
+
+    def test_anything_else(self):
+        for command in (
+            "bash script.sh",
+            "bash script.sh -c a",
+            "docker run --rm image bash script.sh",
+            "python3 -c a",
+            "echo 'bash -c a'",
+            "bash --norc",
+            "bash < script.sh",
+            "bash script.sh <<< 'a; b'",
+            "cat <<< 'a; b'",
+            "docker run --entrypoint bash img script.sh",
+            "docker run --entrypoint=python3 img -c a",
+            "env SHELL=bash tool -c a",
+            "yq eval '.a' file",
+        ):
+            with self.subTest(command=command):
+                self.assertFalse(hands_script_to_shell(command))
+
+
+class RunsInlineScriptTest(unittest.TestCase):
+    def test_an_entrypoint_is_found_past_an_image_that_is_not_known(self):
+        argv = ["docker", "run", "--entrypoint", "bash", None]
+        self.assertTrue(runs_inline_script([*argv, "-c", "a"]))
+        self.assertFalse(runs_inline_script([*argv, "script.sh"]))
+
+    def test_an_unknown_word_is_neither_a_shell_nor_a_flag(self):
+        self.assertFalse(runs_inline_script([None, *["-c", "a"]]))
+        self.assertFalse(runs_inline_script(["bash", None, *["-c", "a"]]))
+        self.assertTrue(runs_inline_script(["bash", *["-o"], None, *["-c", "a"]]))
 
 
 if __name__ == "__main__":

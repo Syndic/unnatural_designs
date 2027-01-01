@@ -34,7 +34,8 @@ jobs:
       - uses: ./.github/actions/setup-bazel-remote
         with:
           buildbuddy-api-key: ${{ secrets.BUILDBUDDY_API_KEY }}
-      - run: |
+      - name: Check that `bazel mod tidy` changes nothing
+        run: |
           set -euo pipefail
           # `--config=ci` for consistency with the other Bazel jobs. It changes nothing
           # here — `mod tidy` executes no actions, so BES and remote execution are moot.
@@ -311,7 +312,8 @@ jobs:
       - uses: ./.github/actions/install-pinned-release-binary
         with:
           tool: shellcheck
-      - run: |
+      - name: Shellcheck every tracked script
+        run: |
           set -euo pipefail
           mapfile -t files < <(git ls-files '*.sh')
           # An empty argument list makes shellcheck exit 1; can't happen today, but a
@@ -380,6 +382,19 @@ jobs:
           # renovate: datasource=pypi depName=ty
           TY_VERSION: "1.5.0"
         run: uvx "ty@${TY_VERSION}" check
+
+  # Content, like the other checks that parse source. `uv run` for PyYAML, as modules-check does.
+  shell-allowlist-check:
+    name: Shell allowlist check
+    runs-on: ubuntu-latest
+    needs: *metadata-gate
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: .python-version
+      - run: uv run --frozen python3 -m meta.scripts.tree_checks.check_shell_allowlist
 
   # Build and test runs once per supported target platform, on a runner whose host matches
   # the target. (Running tests natively per platform is the only way (without an emulation
@@ -505,7 +520,8 @@ jobs:
       # `python.toolchain` in MODULE.bazel). A new language's test rule kind fails the check step
       # below until it is mapped in meta/scripts/scan_completeness/coverage_report_check.py, which
       # is when to confirm its ruleset is wired in — e.g. rules_java needs JaCoCo.
-      - run: |
+      - name: Run the tests under coverage
+        run: |
           read -ra flags <<< "${COVERAGE_BAZEL_FLAGS}"
           bazel coverage "${flags[@]}" //...
       - name: Locate merged lcov

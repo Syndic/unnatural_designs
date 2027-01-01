@@ -246,6 +246,7 @@ between them — see [What makes a check binding](#what-makes-a-check-binding) b
 | ruff                                   | `ruff format --check` and `ruff check` over all Python                      |
 | shellcheck                             | lints every tracked `*.sh`                                                  |
 | actionlint                             | lints every workflow; shellcheck over each `run:` in workflows and actions  |
+| Shell allowlist check                  | no shell its allowlist doesn't name, and no entry whose shell is gone       |
 | ty                                     | `uvx ty@<pin> check` (Astral's static type checker, alpha) over all Python  |
 | `Build and test (<platform>)`          | `bazel test //...` - one job per supported platform                         |
 | `Build and test (all targets)`         | Fan-in over the per-platform jobs - the name to require in the ruleset      |
