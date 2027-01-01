@@ -82,19 +82,13 @@ def commands(script: str, keep: Callable[[str], object]) -> Iterator[list[str]]:
     """
     for _, words in tokenised_lines(script, keep):
         command: list[str] = []
-        rest = iter(words)
-        for word in rest:
-            if not is_operator(word):
-                command.append(word)
-            elif _is_redirect(word):
-                # `2>&1` splits as `2`, `>&`, `1`: the digit is the redirect's, not an argument.
-                if command and command[-1].isdigit():
-                    command.pop()
-                next(rest, None)
-            else:
-                yield command
+        for word in words:
+            if is_operator(word) and not _is_redirect(word):
+                yield _without_redirections(command)
                 command = []
-        yield command
+            else:
+                command.append(word)
+        yield _without_redirections(command)
 
 
 # Shells that run the argument of `-c` as a script.
@@ -197,7 +191,7 @@ def _without_redirections(words: Sequence[str]) -> list[str]:
     kept: list[str] = []
     remaining = iter(words)
     for word in remaining:
-        if word and is_operator(word):
+        if is_operator(word):
             next(remaining, None)
             if kept and kept[-1].isdecimal():
                 kept.pop()
