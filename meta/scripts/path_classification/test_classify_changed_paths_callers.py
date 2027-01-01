@@ -21,11 +21,8 @@ from typing import NamedTuple
 
 from meta.scripts.common.runfiles_root import RUNFILES_ROOT
 from meta.scripts.common.workflows import action_yaml_files, step_containers
-from meta.scripts.path_classification.classify_changed_paths import (
-    emitted_sets,
-    invocations,
-    select,
-)
+from meta.scripts.path_classification.classifier_invocations import emitted_sets, invocations
+from meta.scripts.path_classification.classify_changed_paths import select
 
 
 class Caller(NamedTuple):

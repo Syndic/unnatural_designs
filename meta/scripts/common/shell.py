@@ -1,7 +1,4 @@
-"""Reads commands out of shell text: a workflow's `run:`, and the other places one is written.
-
-Stdlib-only, so a module run on a bare `python3` can import it.
-"""
+"""Reads commands out of shell text: a workflow's `run:`, and the other places one is written."""
 
 import re
 import shlex

@@ -14,8 +14,8 @@ path builds it from `RUNFILES_ROOT`. Its library is visible beyond `//meta/scrip
 `.devcontainer/` and `meta/devcontainer_base/` import it too. Why it is the runfiles tree and never
 `.resolve()`d is its docstring; tests reading generated data deps fail if that ever changes.
 
-`shell.py` reads commands out of a `run:` script, so every module that looks for one agrees on what
-a command is; `test_shell.py` covers it.
+`shell.py` reads commands out of a `run:` script, so every reader of one agrees on what a command
+is; `test_shell.py` covers it.
 
 `jsonc.py` reads JSON with comments, and is visible to `.devcontainer/` too; `test_jsonc.py` covers
 it.

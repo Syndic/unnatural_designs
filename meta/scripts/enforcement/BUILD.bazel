@@ -119,7 +119,7 @@ py_test(
     deps = [
         "//meta/scripts/common:runfiles_root_lib",
         "//meta/scripts/common:workflows_lib",
-        "//meta/scripts/path_classification:classify_changed_paths_lib",
+        "//meta/scripts/path_classification:classifier_invocations_lib",
         requirement("pyyaml"),
     ],
 )

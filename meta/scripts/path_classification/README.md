@@ -47,7 +47,9 @@ whose caller may not have committed its changes. An empty list is refused. The s
 definition — so the hook takes no filter, gates on the shared set itself, and does nothing on a
 commit touching none of it. `test_classify_changed_paths_callers.py` holds every `--emit` those
 callers pass to the first against the sets, and every read of that step's outputs against what it
-emitted, finding the callers by glob, so a new one is covered with no edit.
+emitted, finding the callers by glob, so a new one is covered with no edit. It reads a step's
+command line through `classifier_invocations.py`, test support that `enforcement/`'s guard on
+`devcontainer.yml` shares; `test_classifier_invocations.py` covers it.
 
 `list_changed_paths.py` emits the diff itself, unclassified, for `renovate-derived-files.yml` to
 hand to that action.

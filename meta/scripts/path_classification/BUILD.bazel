@@ -83,7 +83,6 @@ py_library(
     visibility = ["//meta/scripts:__subpackages__"],
     deps = [
         ":path_classification_pattern_sets_lib",
-        "//meta/scripts/common:shell_lib",
         "//meta/scripts/common:step_outputs_lib",
     ],
 )
@@ -94,7 +93,6 @@ py_binary(
     main = "classify_changed_paths.py",
     deps = [
         ":path_classification_pattern_sets_lib",
-        "//meta/scripts/common:shell_lib",
         "//meta/scripts/common:step_outputs_lib",
     ],
 )
@@ -110,6 +108,26 @@ py_test(
         # what `select` does. It asserts nothing about their contents.
         ":path_classification_pattern_sets_lib",
     ],
+)
+
+# How a workflow step runs the classifier, read back for the tests that hold its callers.
+py_library(
+    name = "classifier_invocations_lib",
+    testonly = True,
+    srcs = ["classifier_invocations.py"],
+    visibility = ["//meta/scripts:__subpackages__"],
+    deps = [
+        ":classify_changed_paths_lib",
+        "//meta/scripts/common:shell_lib",
+    ],
+)
+
+py_test(
+    name = "test_classifier_invocations",
+    size = "small",
+    srcs = ["test_classifier_invocations.py"],
+    main = "test_classifier_invocations.py",
+    deps = [":classifier_invocations_lib"],
 )
 
 py_library(
@@ -145,6 +163,7 @@ py_test(
     ],
     main = "test_classify_changed_paths_callers.py",
     deps = [
+        ":classifier_invocations_lib",
         ":classify_changed_paths_lib",
         "//meta/scripts/common:runfiles_root_lib",
         "//meta/scripts/common:workflows_lib",
