@@ -633,19 +633,21 @@ its field. Keep that true, or make the order deliberate — as the two language-
 do.
 
 - **Language toolchain SDKs** — the Go and Python version pins, tracked across `MODULE.bazel`,
-  `go.work`, [`.python-version`](.python-version), the devcontainer Dockerfile's `PYTHON_VERSION`
-  arg, and the Go toolchain `version` *option* on the `go` feature in `devcontainer.json`.
+  `go.work`, [`.python-version`](.python-version), the devcontainer
+  Dockerfile's `PYTHON_VERSION` arg, and the Go toolchain `version` *option* on the `go` feature in
+  `devcontainer.json`. Note the option is a different dependency from the feature reference that
+  carries it: `matchDepNames: ["go", "python"]` matches the toolchain option, not
+  `ghcr.io/devcontainers/features/go`, so a feature-package major lands ungrouped on its own PR.
   [`check_go_version.py`](meta/scripts/tree_checks/check_go_version.py) fails a PR that moves only
   some of Go's sites. A module's `go.mod` is not one of them: its `go` line is the oldest Go the
-  module supports, and Renovate leaves it alone. Note the option is a different dependency from the
-  feature reference that carries it: `matchDepNames: ["go", "python"]` matches the toolchain option,
-  not `ghcr.io/devcontainers/features/go`, so a feature-package major lands ungrouped on its own PR.
-  Two Python sites are reached by *stock* managers rather than custom regexes, and both are named in
-  the rule's `matchManagers` for that reason: **`pyenv`** reads `.python-version`, and **`pep621`**
-  reads `pyproject.toml`'s `requires-python`. Omitting either splits a Python major into two PRs —
-  and because `check_python_version.py` compares those sites against each other, it then fails
-  *both*: the group PR on the site left behind, the solo PR on the sites that moved without it.
-  Neither merges without a hand edit.
+  module supports. Renovate proposes no bump for that line, though bumping a dependency that needs a
+  newer Go raises it.
+  Two Python sites are reached by *stock* managers rather than custom regexes, and both are named
+  in the rule's `matchManagers` for that reason: **`pyenv`** reads `.python-version`, and
+  **`pep621`** reads `pyproject.toml`'s `requires-python`. Omitting either splits a Python major
+  into two PRs — and because `check_python_version.py` compares those sites against each other, it
+  then fails *both*: the group PR on the site left behind, the solo PR on the sites that moved
+  without it. Neither merges without a hand edit.
 - **`ruff`** — pinned in both the devcontainer Dockerfile and the CI workflow. (`pyproject.toml`
   holds ruff's *config*, not its version.)
 - **Bazel toolchains and rulesets** — `bazel_dep` majors. Rulesets that must advance in lockstep

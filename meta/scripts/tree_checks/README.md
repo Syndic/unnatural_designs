@@ -73,10 +73,8 @@ versions than the pin (testing a member across its supported range, #272) but ne
 Otherwise the level just moves into a list nothing verifies, and the job silently stops exercising
 the version the rest of the repo targets as soon as the pin advances.
 
-`check_go_version.py` is its Go counterpart. The canonical version is `go.work`'s, because that is
-the file `setup-go` reads. `MODULE.bazel`'s `go_sdk.download` calls and the devcontainer's `go`
-feature must equal it. A module's `go.mod` declares the oldest Go that module supports, so it may
-trail the pin and fails only above it.
+`check_go_version.py` is its Go counterpart, pinned in `go.work`; its docstring lists the sites it
+holds to that pin and the rule for each.
 
 `test_precommit_config.py` has no script half. It asserts that README's pre-commit hook table, and
 the paragraph that classifies each hook, still agree with `.pre-commit-config.yaml`, and that every

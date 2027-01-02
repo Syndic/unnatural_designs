@@ -58,7 +58,7 @@ class GoVersionTest(unittest.TestCase):
         self.write(".devcontainer/devcontainer.json", DEVCONTAINER)
         self.write("tools/foo/go.mod", GO_MOD)
 
-    def write(self, rel: str, content: str) -> None:
+    def write(self, rel: Path | str, content: str) -> None:
         path = self.root / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content)
@@ -135,6 +135,19 @@ class TestDevcontainer(GoVersionTest):
             ".devcontainer/devcontainer.json:9:19-25", "'1.27.0'", f"'{PIN}'", "go.work:1"
         )
 
+    def test_every_go_feature_is_checked(self):
+        """The tag is part of the key, so two versions of the feature can both be listed."""
+        go = "ghcr.io/devcontainers/features/go"
+        self.write(
+            ".devcontainer/devcontainer.json",
+            f'''{{"features": {{
+  "{go}:1.4.1": {{"version": "{PIN}"}},
+  "{go}:1": {{"version": "1.20.0"}}
+}}}}
+''',
+        )
+        self.assert_only_problem(".devcontainer/devcontainer.json:3:55-61", "'1.20.0'")
+
     def test_a_feature_that_sets_no_version(self):
         for options in ("{}", f'"{PIN}"'):
             with self.subTest(options=options):
@@ -202,9 +215,8 @@ class TestAgainstThisRepo(GoVersionTest):
 
     def setUp(self):
         super().setUp()
-        self.files = (cgv.GO_WORK, cgv.MODULE_BAZEL, cgv.DEVCONTAINER)
-        for rel in self.files:
-            self.write(str(rel), (RUNFILES_ROOT / rel).read_text())
+        for rel in (cgv.GO_WORK, cgv.MODULE_BAZEL, cgv.DEVCONTAINER):
+            self.write(rel, (RUNFILES_ROOT / rel).read_text())
 
     def test_the_sites_agree(self):
         self.assertEqual(cgv.check(self.root), [])
@@ -214,7 +226,7 @@ class TestAgainstThisRepo(GoVersionTest):
         assert pin is not None
         for rel in (cgv.MODULE_BAZEL, cgv.DEVCONTAINER):
             original = (self.root / rel).read_text()
-            self.write(str(rel), original.replace(f'"{pin.version}"', '"1.0.0"'))
+            self.write(rel, original.replace(f'"{pin.version}"', '"1.0.0"'))
             drifted = [
                 lineno
                 for lineno, line in enumerate(original.splitlines(), start=1)
@@ -226,7 +238,7 @@ class TestAgainstThisRepo(GoVersionTest):
                     [problem.split(":")[:2] for problem in cgv.check(self.root)],
                     [[str(rel), str(lineno)] for lineno in drifted],
                 )
-            self.write(str(rel), original)
+            self.write(rel, original)
 
 
 if __name__ == "__main__":

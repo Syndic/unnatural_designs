@@ -2,13 +2,15 @@
 """
 Verifies that every Go version declaration in the repo agrees with go.work's `go` line.
 
-go.work is the canonical pin: CI's setup-go steps read it. Three other sites cannot, and carry
-their own version:
+go.work is the canonical pin: CI's setup-go steps read it. A `toolchain` line there, which is
+optional, must name the same release, because setup-go installs it in preference to the `go` line.
+Three other sites cannot read go.work, and carry their own version:
 
   - MODULE.bazel `go_sdk.download`   -- the SDK Bazel builds with, once per platform. Must equal
                                         the pin.
-  - .devcontainer/devcontainer.json  -- the `go` feature's `version` option, which is the Go that
-                                        every local command runs. Must equal the pin.
+  - .devcontainer/devcontainer.json  -- the `go` feature's `version` option: the Go on the
+                                        container's PATH, which `go` commands run there use. Must
+                                        equal the pin.
   - each module's go.mod `go` line   -- the oldest Go the module supports, so it may trail the pin
                                         but never pass it.
 
@@ -64,9 +66,9 @@ def _directive(path: Path, keyword: str) -> Declaration | None:
     return None
 
 
-def _at(root: Path, rel: Path, found: Declaration, message: str) -> str:
-    """A diagnostic on the version `found` in `rel`."""
-    return diagnostic(rel, found.line, col_range(root / rel, found.line, found.version), message)
+def _at(root: Path, rel: Path, line: int, needle: str, message: str) -> str:
+    """A diagnostic on `needle` where it sits on `line` of `rel`."""
+    return diagnostic(rel, line, col_range(root / rel, line, needle), message)
 
 
 def _expected(pin: Declaration) -> str:
@@ -81,9 +83,8 @@ def read_pin(root: Path) -> tuple[Declaration | None, list[str]]:
             diagnostic(GO_WORK, 1, (1, 2), "no `go` line: the canonical Go version lives here")
         ]
     if not _PIN_RE.fullmatch(pin.version):
-        return None, [
-            _at(root, GO_WORK, pin, f"expected a full release such as 1.27.5, got {pin.version!r}")
-        ]
+        message = f"expected a full release such as 1.27.5, got {pin.version!r}"
+        return None, [_at(root, GO_WORK, pin.line, pin.version, message)]
     return pin, []
 
 
@@ -92,15 +93,11 @@ def check_toolchain(root: Path, pin: Declaration) -> list[str]:
     toolchain = _directive(root / GO_WORK, "toolchain")
     if toolchain is None or toolchain.version == f"go{pin.version}":
         return []
-    return [
-        _at(
-            root,
-            GO_WORK,
-            toolchain,
-            f"toolchain is {toolchain.version!r}, expected 'go{pin.version}' to match "
-            f"{GO_WORK}:{pin.line}; setup-go installs the toolchain line's version",
-        )
-    ]
+    message = (
+        f"toolchain is {toolchain.version!r}, expected 'go{pin.version}' to match "
+        f"{GO_WORK}:{pin.line}; setup-go installs the toolchain line's version"
+    )
+    return [_at(root, GO_WORK, toolchain.line, toolchain.version, message)]
 
 
 def check_module_bazel(root: Path, pin: Declaration) -> list[str]:
@@ -121,49 +118,40 @@ def check_module_bazel(root: Path, pin: Declaration) -> list[str]:
     for call in downloads:
         value = next((kw.value for kw in call.keywords if kw.arg == "version"), None)
         if not (isinstance(value, ast.Constant) and isinstance(value.value, str)):
-            cols = col_range(root / MODULE_BAZEL, call.lineno, "go_sdk.download")
-            problems.append(
-                diagnostic(
-                    MODULE_BAZEL,
-                    call.lineno,
-                    cols,
-                    f"go_sdk.download has no literal version, {_expected(pin)}",
-                )
-            )
+            message = f"go_sdk.download has no literal version, {_expected(pin)}"
+            problems.append(_at(root, MODULE_BAZEL, call.lineno, "go_sdk.download", message))
         elif value.value != pin.version:
-            found = Declaration(value.value, value.lineno)
-            message = f"go_sdk.download version is {found.version!r}, {_expected(pin)}"
-            problems.append(_at(root, MODULE_BAZEL, found, message))
+            message = f"go_sdk.download version is {value.value!r}, {_expected(pin)}"
+            problems.append(_at(root, MODULE_BAZEL, value.lineno, value.value, message))
     return problems
 
 
 def check_devcontainer(root: Path, pin: Declaration) -> list[str]:
-    """The devcontainer's `go` feature must set `version` to the pin."""
+    """Every `go` feature must set `version` to the pin, and there must be at least one.
+
+    More than one can be there, since a feature's key carries its tag.
+    """
     text = strip_jsonc((root / DEVCONTAINER).read_text())
     features = json.loads(text).get("features", {})
-    reference = next((ref for ref in features if re.split("[:@]", ref)[0] == _GO_FEATURE), None)
-    if reference is None:
+    references = [ref for ref in features if re.split("[:@]", ref)[0] == _GO_FEATURE]
+    if not references:
         return [diagnostic(DEVCONTAINER, 1, (1, 2), f"no {_GO_FEATURE} feature to check")]
 
     # json.loads keeps no positions. strip_jsonc keeps line numbers, and its output has no comment
-    # to mistake for the key.
-    lines = text.splitlines()
-    feature_line = next(n for n, line in enumerate(lines, start=1) if f'"{reference}"' in line)
-
-    options = features[reference]
-    if not isinstance(options, dict) or "version" not in options:
-        cols = col_range(root / DEVCONTAINER, feature_line, reference)
-        message = f"the go feature sets no `version` option, {_expected(pin)}"
-        return [diagnostic(DEVCONTAINER, feature_line, cols, message)]
-
-    version = str(options["version"])
-    if version == pin.version:
-        return []
-    version_line = next(
-        n for n, line in enumerate(lines, start=1) if n >= feature_line and '"version"' in line
-    )
-    message = f"the go feature's version is {version!r}, {_expected(pin)}"
-    return [_at(root, DEVCONTAINER, Declaration(version, version_line), message)]
+    # to mistake for a key.
+    lines = list(enumerate(text.splitlines(), start=1))
+    problems = []
+    for reference in references:
+        feature_line = next(n for n, line in lines if f'"{reference}"' in line)
+        options = features[reference]
+        if not isinstance(options, dict) or "version" not in options:
+            message = f"the go feature sets no `version` option, {_expected(pin)}"
+            problems.append(_at(root, DEVCONTAINER, feature_line, reference, message))
+        elif (version := str(options["version"])) != pin.version:
+            version_line = next(n for n, line in lines if n >= feature_line and '"version"' in line)
+            message = f"the go feature's version is {version!r}, {_expected(pin)}"
+            problems.append(_at(root, DEVCONTAINER, version_line, version, message))
+    return problems
 
 
 def _release(version: str) -> tuple[int, ...]:
@@ -181,13 +169,13 @@ def check_go_mods(root: Path, pin: Declaration) -> list[str]:
             problems.append(diagnostic(rel, 1, (1, 2), "no `go` line, so no minimum to check"))
         elif not _MINIMUM_RE.fullmatch(minimum.version):
             message = f"cannot compare go {minimum.version} to the pin; use a release, like 1.27.5"
-            problems.append(_at(root, rel, minimum, message))
+            problems.append(_at(root, rel, minimum.line, minimum.version, message))
         elif _release(minimum.version) > _release(pin.version):
             message = (
                 f"requires go {minimum.version}, newer than the {pin.version} pinned at "
                 f"{GO_WORK}:{pin.line}"
             )
-            problems.append(_at(root, rel, minimum, message))
+            problems.append(_at(root, rel, minimum.line, minimum.version, message))
     return problems
 
 

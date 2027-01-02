@@ -315,7 +315,7 @@ def fetch_rules(
 
 
 def _problem(root: Path, message: str) -> str:
-    """`file:line:start-end: message`, the shape .vscode/tasks.json's problem matcher parses."""
+    """A diagnostic on the manifest's `_ANCHOR` line."""
     manifest = root / MANIFEST
     lineno = 1
     for number, line in enumerate(manifest.read_text().splitlines(), start=1):
