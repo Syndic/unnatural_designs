@@ -73,11 +73,11 @@ glossary explicitly avoids.
 
 Glossaries come in two levels, like ADRs; `CONTEXT-MAP.md` states which terms go where. To resolve
 a term, check both levels, not whichever you reach first. Inside a context, check that context's
-glossary alongside the root. A file outside every context (`.github/`, `.devcontainer/`, `docs/`,
-the root docs) has no glossary of its own but still uses contexts' terms — `.devcontainer/` is a
-**Consumer** of `meta/`'s **Base image** — so check the root and every context glossary
-`CONTEXT-MAP.md` lists. If a word turns up in two contexts' glossaries, the file's subject decides
-which sense it means. A term defined at both levels is a defect to flag, not a precedence question.
+glossary alongside the root. A file outside of any specific context has no glossary of its own but
+still uses contexts' terms — `.devcontainer/` is a **Consumer** of `meta/`'s **Base image** — so
+check the root and every context glossary `CONTEXT-MAP.md` lists. If a word turns up in two
+contexts' glossaries, the file's subject decides which sense it means. A term defined at both levels
+is a defect to flag, not a precedence question.
 
 If the concept you need isn't in the glossary yet, that's a signal: either you're inventing language
 the project doesn't use (reconsider) or there's a real gap (note it for `/domain-modeling`).
