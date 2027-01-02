@@ -3,13 +3,17 @@
 Verifies that renovate.json's custom managers and the pins they track agree:
   - Every `# renovate:` marker comment is read by a custom manager
   - Every `matchStrings` and `managerFilePatterns` entry finds at least one pin
-  - No pin a custom manager reads is commented out
+  - Every version a custom manager reads could be one, and isn't inside a comment
 
 Each of these otherwise fails silently: the pin never moves, and Renovate reports nothing. The last
-is a pattern that matches, but on a comment that quotes a pin instead of on the pin.
+is a pattern that matches, but on a comment that quotes a pin, or with a pin's quotes included.
 
-What it can't see is a pin with no marker that no pattern was written for, or a manager that comes
-from a preset in `extends`.
+What it can't see:
+  - A pin with no marker that no pattern was written for, or that its pattern misses while finding
+    others
+  - A marker in Markdown that no manager reads, which is taken as an example
+  - What presets in `extends` add: their custom managers, and their `ignorePaths`, which keep
+    Renovate out of directories like `test/` and `examples/` whatever a manager selects
 
 Usage: python3 -m meta.scripts.tree_checks.check_renovate_markers
 """
@@ -32,6 +36,8 @@ _CONFIG = "renovate.json"
 _MARKER_RE = re.compile(r"(?:#|//)[ \t]*renovate:", re.IGNORECASE)
 # Preceded by a space or nothing, so that neither a URL nor a Bazel label counts.
 _COMMENT_START_RE = re.compile(r"(?:^|\s)(?:#|//)")
+# Loose, since every datasource has its own format: a digit, and no quoting or interpolation.
+_VERSION_RE = re.compile(r"""(?=.*\d)[^\s"'`${}]+""")
 
 
 def _diagnostic(path: str, text: str, start: int, end: int, message: str) -> str:
@@ -46,22 +52,26 @@ def _before_on_line(text: str, offset: int) -> str:
     return text[text.rfind("\n", 0, offset) + 1 : offset]
 
 
+def _in_comment(text: str, offset: int) -> bool:
+    return bool(_COMMENT_START_RE.search(_before_on_line(text, offset)))
+
+
 def unread_markers(config: dict, files: dict[str, str]) -> list[str]:
     """Every marker comment that no custom manager's match starts at.
 
-    In a file no manager reads, only a marker that starts its line counts: anywhere else it is
-    prose or a string about markers.
+    One inside another comment is prose about markers. So is one in a file no manager reads, unless
+    it starts its line and the file isn't Markdown.
     """
     found = []
     for path, text in files.items():
         is_read = bool(readers(config, path))
         claimed = {match.start() for match in extracted(config, path, text)}
         for marker in _MARKER_RE.finditer(text):
-            if marker.start() in claimed:
+            if marker.start() in claimed or _in_comment(text, marker.start()):
                 continue
             if is_read:
                 message = f"no matchStrings entry in {_CONFIG} matches this marker and its pin"
-            elif not _before_on_line(text, marker.start()).strip():
+            elif not path.endswith(".md") and not _before_on_line(text, marker.start()).strip():
                 message = f"no custom manager in {_CONFIG} reads this file, so nothing tracks it"
             else:
                 continue
@@ -69,20 +79,23 @@ def unread_markers(config: dict, files: dict[str, str]) -> list[str]:
     return found
 
 
-def commented_pins(config: dict, files: dict[str, str]) -> list[str]:
-    """Every match whose version is inside a comment, so bumping it would change nothing.
+def misread_pins(config: dict, files: dict[str, str]) -> list[str]:
+    """Every match whose `currentValue` is inside a comment or can't be a version.
 
-    A match that starts at a marker is exempt: a digest pin's marker holds the version itself.
+    A match that starts at a marker may have its version in that comment: a digest pin's does.
     """
     found = []
     for path, text in files.items():
         for match in extracted(config, path, text):
-            if _MARKER_RE.match(match[0]):
-                continue
-            group = "currentValue" if match.groupdict().get("currentValue") else 0
-            if _COMMENT_START_RE.search(_before_on_line(text, match.start(group))):
+            value = match.groupdict().get("currentValue")
+            group = 0 if value is None else "currentValue"
+            if _in_comment(text, match.start(group)) and not _MARKER_RE.match(match[0]):
                 message = f"a custom manager in {_CONFIG} reads this comment as a pin"
-                found.append(_diagnostic(path, text, *match.span(group), message))
+            elif value is not None and not _VERSION_RE.fullmatch(value):
+                message = f"a custom manager in {_CONFIG} reads this as a version, and it isn't one"
+            else:
+                continue
+            found.append(_diagnostic(path, text, *match.span(group), message))
     return found
 
 
@@ -143,7 +156,7 @@ def problems(source: str, files: dict[str, str]) -> list[str]:
     config = json.loads(source)
     return [
         *idle_patterns(config, source, files),
-        *commented_pins(config, files),
+        *misread_pins(config, files),
         *unread_markers(config, files),
     ]
 

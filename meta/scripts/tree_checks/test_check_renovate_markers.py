@@ -98,6 +98,15 @@ class TestUnreadMarkers(Case):
         files = TRACKED | {"README.md": f"`{MARKER}`\n", "test.py": f'text = "{MARKER}"\n'}
         self.assertEqual(problems(config(WORKFLOWS), files), [])
 
+    def test_an_example_in_a_markdown_code_block(self):
+        files = TRACKED | {"docs/pins.md": f"```\n{MARKER}\nARG TY_VERSION=1.0\n```\n"}
+        self.assertEqual(problems(config(WORKFLOWS), files), [])
+
+    def test_a_comment_that_mentions_markers_in_a_file_that_is_read(self):
+        prose = "  # The `# renovate: datasource` comment above each pin is load-bearing.\n"
+        files = TRACKED | {"ci/b.yml": prose, "tool.sh": prose}
+        self.assertEqual(problems(config(WORKFLOWS), files), [])
+
 
 class TestIdlePatterns(Case):
     def test_a_match_string_that_finds_nothing(self):
@@ -147,7 +156,7 @@ class TestIdlePatterns(Case):
         )
 
 
-class TestCommentedPins(Case):
+class TestMisreadPins(Case):
     PATTERN = 'go_sdk\\.download\\([^)]*?version\\s*=\\s*"(?<currentValue>[^"]+)"'
 
     def found(self, text: str) -> list[str]:
@@ -180,6 +189,22 @@ class TestCommentedPins(Case):
         )
         text = "# renovate: digestVersion=v1\nARG SHA=abc\n"
         self.assertEqual(problems(config(manager("/^a$/", pattern)), {"a": text}), [])
+
+    def test_a_value_that_cannot_be_a_version(self):
+        source = config(manager("/^a$/", "# renovate:.*\\n\\w+=(?<currentValue>\\S+)"))
+        for value in ('"v0.25.0"', "'1.0'", "${V1}", "$V1", "latest"):
+            with self.subTest(value):
+                text = f"# renovate: depName=gopls\nV={value}\n"
+                self.assert_problems(
+                    problems(source, {"a": text}),
+                    (f"a:2:3-{3 + len(value)}", "reads this as a version, and it isn't one"),
+                )
+
+    def test_every_format_a_version_comes_in(self):
+        source = config(manager("/^a$/", "v=(?<currentValue>\\S+)"))
+        for value in ("3", "3.15", "v1.27.5", "0.0.1a25", "1.0.0-rc.1+b2", "tool/v2.0", "1!2.0"):
+            with self.subTest(value):
+                self.assertEqual(problems(source, {"a": f"v={value}"}), [])
 
     def test_a_match_with_no_version_is_placed_by_where_it_starts(self):
         source = config(manager("/^a$/", "pin\\n(?<currentDigest>\\w+)"))

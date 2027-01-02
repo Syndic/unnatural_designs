@@ -234,7 +234,7 @@ between them — see [What makes a check binding](#what-makes-a-check-binding) b
 | go.work consistency/completeness check | every Go module in the repo is registered in `go.work`                      |
 | ADR number uniqueness check            | ADR numbers are unique repo-wide and filenames are `NNNN-kebab-slug.md`     |
 | Python version consistency check       | every Python language-level declaration agrees with `//:.python-version`    |
-| Renovate marker coverage check         | every marker and custom manager in `renovate.json` tracks a real pin        |
+| Renovate marker coverage check         | a custom manager reads each `# renovate:` comment, and each finds a pin     |
 | Secrets check                          | `secrets/` contains no committed files other than `secrets.md`              |
 | Ware registry check                    | every ware has an importable name, a version that parses and a pattern set  |
 | Version file check                     | every ware's version file holds the version its branch calls for            |
@@ -507,17 +507,16 @@ difference matters when adding one:
   so both `version:` and `TY_VERSION:` are tracked.
   A Dockerfile digest pin is the one variant: its marker adds `digestVersion=<version>` and the
   `ARG` holds a sha512 (see "Release binaries" under [Dev Environment](#dev-environment)).
-- **Structural** — the two `MODULE.bazel` patterns, which carry `datasourceTemplate`/`depNameTemplate`
-  in the config and match the pin site directly (`go_sdk.download(… version = "…")`, and any
-  `python_version = "…"`). There is no marker comment to grep for, so these are easy to forget when
-  auditing coverage.
+- **Structural** — three patterns, which carry `datasourceTemplate`/`depNameTemplate` in the config
+  and match the pin site directly: `go_sdk.download(… version = "…")` and any
+  `python_version = "…"` in `MODULE.bazel`, and the `go` directive in `go.work`. There is no marker
+  comment to grep for, so these are easy to forget when auditing coverage.
 
 Either flavour fails **silently** in Renovate when the regex stops matching: the pin never moves and
-Renovate says nothing. The `Renovate marker coverage check` job is what reports it: a marker no
-pattern reads, a pattern that finds no pin, or one that reads a comment as a pin. It can't see a
-structural pin that no pattern was written for, or that a pattern reads only some of its sites. So
-when adding or editing a structural pattern, confirm it claims every site you expect **and
-nothing else**.
+Renovate says nothing. The `Renovate marker coverage check` job is what reports it, and
+[`check_renovate_markers.py`](meta/scripts/tree_checks/check_renovate_markers.py)'s docstring has
+what it checks and what it can't see. It can't tell how many sites a structural pattern should read,
+so when adding or editing one, confirm it claims every site you expect **and nothing else**.
 
 The same dependency pinned in several files is one dependency to Renovate: one branch, one PR,
 every site edited together — but only while the sites agree. Divergent current values are two
