@@ -87,3 +87,7 @@ decisions to record, so it gets no `CONTEXT.md` and is not expected to grow one.
 `//workbench/` holds code too — development aids such as disassemblers and device probes, kept for
 later investigations ([its README](workbench/README.md)). Each tool serves whichever context is
 being developed, and none models a domain of its own, so it gets no `CONTEXT.md` either.
+
+`//docs/` holds documentation that belongs to the repo as a whole or to no single package. Its terms
+are the root glossary's or those of the context a document is about, and its `docs/adr/` is the
+repo-wide set, so it gets no `CONTEXT.md` of its own.

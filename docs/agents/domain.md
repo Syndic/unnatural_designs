@@ -46,26 +46,24 @@ required only through its fan-in lives in CLAUDE.md.
 
 ## File structure
 
-This repo is multi-context. A context is a Bazel package tree under one of the top-level
-directories documented in the README (`//apps/`, `//libs/`, `//services/`, `//tools/`, `//infra/`,
-`//meta/`, `//platforms/`, `//workbench/`), not a directory under `src/`.
+This repo is multi-context. `CONTEXT-MAP.md` says what a context is, and which directories are
+contexts, which are scaffolding awaiting one, and which will never be one.
+
+This is a template, not a listing of the tree: `<context>/` stands for each context's directory, and
+either entry under it may not exist yet.
 
 ```
 /
-├── CONTEXT.md                                      ← repo-wide glossary
-├── CONTEXT-MAP.md                                  ← points at each context's CONTEXT.md
-├── docs/adr/                                       ← system-wide decisions
-├── meta/
-│   ├── CONTEXT.md
-│   └── docs/adr/
-└── tools/network_infrastructure_maintenance/
-    ├── CONTEXT.md
-    └── docs/adr/
+├── CONTEXT.md          ← repo-wide glossary
+├── CONTEXT-MAP.md      ← points at each context's CONTEXT.md
+├── docs/adr/           ← system-wide decisions
+└── <context>/
+    ├── CONTEXT.md      ← the context's glossary
+    └── docs/adr/       ← decisions scoped to the context
 ```
 
-Which directories are contexts, which are scaffolding awaiting one, and which will never be one is
-recorded in `CONTEXT-MAP.md`. Add a context's `CONTEXT.md` when that context gains code, and
-register it there in the same change.
+Add a context's `CONTEXT.md` when that context gains code, and register it in `CONTEXT-MAP.md` in
+the same change.
 
 Markdown docs are not Bazel targets, so adding one needs no `BUILD.bazel` edit. If a test ever reads
 one as data, add it to an `exports_files` block in that package.
