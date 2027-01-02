@@ -1,12 +1,12 @@
 # Releases are cut by our own tooling, not release-please
 
-Every ware is released by jobs this repository owns, with their decisions made by tested pure
-functions under `meta/scripts/` and the workflows holding only the API calls. A normal release has
-two jobs, **Publish** and **Abandon**; an EBF has three, **Prepare EBF Release Branch**, **Publish
-EBF Release** and **Abandon EBF Release Branch**. All of them make their git and GitHub API writes
-as the `Release` GitHub App, whose pushes start workflows where `GITHUB_TOKEN`'s would not. They
-push images with the job's own `GITHUB_TOKEN` under `packages: write`, as the base image is pushed
-today.
+Every ware is released by jobs this repository owns. Their logic is tested Python under
+`meta/scripts/`, which reaches GitHub's API only through the shared GitHub access module, and each
+workflow step runs one command. A normal release has two jobs, **Publish** and **Abandon**; an EBF
+has three, **Prepare EBF Release Branch**, **Publish EBF Release** and **Abandon EBF Release
+Branch**. All of them make their git and GitHub API writes as the `Release` GitHub App, whose pushes
+start workflows where `GITHUB_TOKEN`'s would not. They push images with the job's own
+`GITHUB_TOKEN` under `packages: write`, as the base image is pushed today.
 
 The model those jobs implement:
 
@@ -64,8 +64,9 @@ tool hosts it.
 
 ## Consequences
 
-- We maintain the release logic. Its decisions are pure functions so that they are tested without
-  a GitHub to talk to, in the shape `meta/scripts/renovate/renovate_manual_job.py` already uses.
+- We maintain the release logic, and all of it is tested without a GitHub to talk to. A decision
+  that needs only its inputs is a pure function, as the `Release` app's preconditions are. One that
+  depends on what GitHub answers over time is tested against the access module's in-memory GitHub.
 - One PR carries one level. A PR touching two wares bumps both by that level, so the error is
   always a bump too large, never one too small.
 - Renovate PRs need conventional titles, which a packageRule sets with `semanticCommitType` and

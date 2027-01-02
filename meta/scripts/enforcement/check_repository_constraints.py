@@ -16,10 +16,9 @@ Nothing here writes the manifest. A guard that quietly brought the demand into l
 repository would have stopped being a guard — the change has to go through review to count as a
 decision. Generating that change elsewhere, as a PR, is a different thing and is #329.
 
-**Every unreadable answer is a failure, never a pass.** A `4xx` means the token lost a permission
-or the repository moved, which is exactly when a guard that shrugged would be worthless, so it
-fails at once. A `5xx` or a timeout is noise and is retried a bounded number of times before
-failing anyway. A `200` whose body is not the expected shape fails without being retried.
+**Every unreadable answer is a failure, never a pass.** A guard that could not read the rules has
+not checked them. `meta/scripts/common/github.py` decides which answers are unreadable and which
+are worth a retry; a `200` whose body is not the expected shape is refused here.
 
 Usage: python3 -m meta.scripts.enforcement.check_repository_constraints
 """
@@ -28,13 +27,10 @@ import argparse
 import json
 import os
 import sys
-import time
-import urllib.error
-import urllib.request
-from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from meta.scripts.common.github import GitHub, GitHubError
 from meta.scripts.common.workspace import col_range, exit_status, workspace_root
 from meta.scripts.enforcement import ci_enforcement_manifest
 from meta.scripts.enforcement.ci_enforcement_manifest import (
@@ -51,21 +47,13 @@ _ANCHOR = "RULES"
 # `per_page` is set to the maximum rather than left at GitHub's default of 30. The subject is the
 # union of every ruleset reaching the branch, which is the premise the endpoint was chosen on, so
 # the count is not bounded by anything this repo controls.
-_ENDPOINT = "https://api.github.com/repos/{repo}/rules/branches/{branch}?per_page=100"
-_API_VERSION = "2022-11-28"
-
-# Three attempts over roughly six seconds. The budget exists to absorb a blip, not to wait out an
-# outage: a longer one would hold a required check open while telling a reader nothing it does not
-# already know after the second failure.
-_ATTEMPTS = 3
-_BACKOFF_SECONDS = 2.0
-_TIMEOUT_SECONDS = 30
+_RULES_PATH = "/repos/{repo}/rules/branches/{branch}?per_page=100"
 
 _STATUS_CHECKS = "required_status_checks"
 
 
 class UnreadableRules(Exception):
-    """The API did not yield rules that can be compared.
+    """GitHub's answer does not hold rules that can be compared.
 
     Distinct from a disagreement: a disagreement is an answer, and this is the absence of one.
     Both fail the guard, and keeping them separate is what stops "could not check" from being
@@ -248,72 +236,6 @@ def differences(demanded: list[dict], enforced: list[dict]) -> list[str]:
     return found
 
 
-def fetch_rules(
-    repo: str,
-    branch: str,
-    token: str,
-    opener: Callable[..., Any] = urllib.request.urlopen,
-    sleep: Callable[[float], None] = time.sleep,
-) -> Any:
-    """The rules GitHub reports for `branch`, or raise.
-
-    `opener` and `sleep` are injected so the retry policy is exercised by tests rather than
-    described by a comment. The endpoint needs only `Metadata: read`, which an Actions token
-    carries unconditionally — see the module docstring for why this one and not the ruleset read.
-    """
-    # S310 is suppressed rather than worked around: the scheme is fixed in `_ENDPOINT`, and the
-    # only interpolated values are the repository and branch, neither of which can reach it.
-    request = urllib.request.Request(  # noqa: S310
-        _ENDPOINT.format(repo=repo, branch=branch),
-        headers={
-            "Accept": "application/vnd.github+json",
-            "Authorization": f"Bearer {token}",
-            "X-GitHub-Api-Version": _API_VERSION,
-        },
-    )
-
-    for attempt in range(1, _ATTEMPTS + 1):
-        try:
-            with opener(request, timeout=_TIMEOUT_SECONDS) as response:
-                body = response.read()
-                link = (getattr(response, "headers", None) or {}).get("Link", "")
-            break
-        except urllib.error.HTTPError as error:
-            # A 4xx is the signal, not the noise: the token lost a permission, or the repository
-            # moved. Retrying only delays discovering it.
-            if error.code < 500:
-                raise UnreadableRules(
-                    f"GitHub answered {error.code} {error.reason}. This is a permissions or "
-                    "addressing failure rather than a blip, so it is not retried"
-                ) from error
-            if attempt == _ATTEMPTS:
-                raise UnreadableRules(
-                    f"GitHub answered {error.code} {error.reason} on {_ATTEMPTS} attempts"
-                ) from error
-        except (urllib.error.URLError, TimeoutError) as error:
-            if attempt == _ATTEMPTS:
-                raise UnreadableRules(
-                    f"could not reach GitHub on {_ATTEMPTS} attempts: {error}"
-                ) from error
-        sleep(_BACKOFF_SECONDS * attempt)
-
-    # A page we did not follow is a rule we did not compare, and the manifest matching one page of
-    # several would report agreement over a gate it never saw. Raising rather than paginating is
-    # the same posture as the rest of this module: an answer that might be partial is not an
-    # answer. It also cannot happen quietly — `per_page=100` means reaching it takes a hundred
-    # rules on one branch, which is worth a human look rather than a loop.
-    if 'rel="next"' in link:
-        raise UnreadableRules(
-            "GitHub paginated the rules, so this read is partial. Comparing a page against the "
-            "whole manifest would be a verdict over rules nobody looked at"
-        )
-
-    try:
-        return json.loads(body)
-    except json.JSONDecodeError as error:
-        raise UnreadableRules(f"GitHub's answer was not JSON: {error}") from error
-
-
 def _problem(root: Path, message: str) -> str:
     """`file:line:start-end: message`, the shape .vscode/tasks.json's problem matcher parses."""
     manifest = root / MANIFEST
@@ -348,9 +270,10 @@ def main(argv: list[str] | None = None) -> int:
         return exit_status(1)
 
     try:
-        enforced = comparable(fetch_rules(args.repo, args.branch, token))
+        answer = GitHub(token).read(_RULES_PATH.format(repo=args.repo, branch=args.branch))
+        enforced = comparable(answer.body)
         found = differences(comparable(list(RULES)), enforced)
-    except UnreadableRules as error:
+    except (GitHubError, UnreadableRules) as error:
         print(_problem(root, f"the repository's rules could not be read: {error}"))
         return exit_status(1)
 

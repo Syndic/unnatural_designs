@@ -17,13 +17,14 @@ py_library(
 )
 
 # The one guard here whose verdict comes from outside the tree, so the one that cannot ride
-# `bazel test //...`: it reads the live rules. The library and binary split lets the test import
-# the comparison and the retry policy without either reaching the network.
+# `bazel test //...`: it reads the live rules. The library and binary split lets the test import it
+# and run it against an in-memory GitHub.
 py_library(
     name = "check_repository_constraints_lib",
     srcs = ["check_repository_constraints.py"],
     deps = [
         ":ci_enforcement_manifest_lib",
+        "//meta/scripts/common:github_lib",
         "//meta/scripts/common:workspace_lib",
     ],
 )
@@ -34,6 +35,7 @@ py_binary(
     main = "check_repository_constraints.py",
     deps = [
         ":ci_enforcement_manifest_lib",
+        "//meta/scripts/common:github_lib",
         "//meta/scripts/common:workspace_lib",
     ],
 )
@@ -46,6 +48,8 @@ py_test(
     deps = [
         ":check_repository_constraints_lib",
         ":ci_enforcement_manifest_lib",
+        "//meta/scripts/common:github_lib",
+        "//meta/scripts/common:in_memory_github_lib",
         "//meta/scripts/common:runfiles_root_lib",
     ],
 )
