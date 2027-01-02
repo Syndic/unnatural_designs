@@ -270,7 +270,6 @@ def main(argv: list[str] | None = None) -> int:
         return exit_status(1)
 
     try:
-        # This endpoint needs only `Metadata: read`, which an Actions token always carries.
         answer = GitHub(token).read(_RULES_PATH.format(repo=args.repo, branch=args.branch))
         enforced = comparable(answer.body)
         found = differences(comparable(list(RULES)), enforced)
