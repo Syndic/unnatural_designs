@@ -247,6 +247,16 @@ def _answering(status, body=b"", **headers):
     return handle
 
 
+def _cut_off(status):
+    def handle(handler):
+        handler.send_response(status)
+        handler.send_header("Content-Length", "100")
+        handler.end_headers()
+        handler.wfile.write(b"[1,")
+
+    return handle
+
+
 class SendTest(unittest.TestCase):
     """The HTTP layer, against a real server."""
 
@@ -293,16 +303,10 @@ class SendTest(unittest.TestCase):
         def drop(handler):
             handler.close_connection = True
 
-        def cut_short(handler):
-            handler.send_response(200)
-            handler.send_header("Content-Length", "100")
-            handler.end_headers()
-            handler.wfile.write(b"[1,")
-
         def garble(handler):
             handler.wfile.write(b"not http\r\n\r\n")
 
-        for failure in (drop, cut_short, garble):
+        for failure in (drop, _cut_off(200), garble):
             with self.subTest(failure.__name__):
                 server = self._serve(failure)
                 with self.assertRaises(Unavailable):
@@ -311,6 +315,20 @@ class SendTest(unittest.TestCase):
                 with self.assertRaisesRegex(Unavailable, "may have applied"):
                     self.client.write("POST", "/x", {})
                 self.assertEqual(len(server.seen), 4)
+
+    def test_a_refusal_whose_body_is_cut_off_is_still_a_refusal(self):
+        """The body only explains it. A caller that accepts the status does need the body."""
+        for status in (302, 403):
+            with self.subTest(status):
+                server = self._serve(_cut_off(status))
+                with self.assertRaises(Refused):
+                    self.client.read("/x")
+                with self.assertRaises(Refused):
+                    self.client.write("POST", "/x", {})
+                self.assertEqual(len(server.seen), 2)
+        self._serve(_cut_off(404))
+        with self.assertRaisesRegex(Unavailable, "404 .* partway"):
+            self.client.read("/x", accept={404})
 
     def test_a_server_that_is_not_there_is_unavailable(self):
         with (

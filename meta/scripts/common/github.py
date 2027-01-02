@@ -73,7 +73,8 @@ class Response(NamedTuple):
     """What came back over HTTP, before any of the rules above are applied to it."""
 
     status: int
-    body: bytes = b""
+    # None if the connection failed before all of it arrived. The status still stands.
+    body: bytes | None = b""
     link: str = ""
 
 
@@ -99,7 +100,11 @@ def send(request: urllib.request.Request) -> Response:
         reply, status = error, error.code
     with reply:
         links = reply.headers.get_all("Link") or []
-        return Response(status, reply.read(), ", ".join(links))
+        try:
+            body = reply.read()
+        except OSError, http.client.HTTPException:
+            body = None
+        return Response(status, body, ", ".join(links))
 
 
 class GitHub:
@@ -194,6 +199,8 @@ class GitHub:
             raise Refused(f"{answered}, a redirect, which would take the token elsewhere", status)
         if status >= 400 and status not in accept:
             raise Refused(answered + _explanation(response.body), status)
+        if response.body is None:
+            raise Unavailable(f"{answered}, but the connection failed partway through the body")
 
         if 'rel="next"' in response.link:
             raise Unusable(f"{answered} with one page of several")
@@ -205,8 +212,10 @@ class GitHub:
             raise Unusable(f"{answered} with a body that is not JSON: {error}") from error
 
 
-def _explanation(body: bytes) -> str:
-    """What GitHub says is wrong, where an error's body says so."""
+def _explanation(body: bytes | None) -> str:
+    """What GitHub says is wrong, where an error's body arrived and says so."""
+    if body is None:
+        return ""
     try:
         message = json.loads(body)["message"]
     except ValueError, KeyError, TypeError:
