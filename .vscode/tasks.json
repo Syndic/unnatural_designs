@@ -97,6 +97,33 @@
       }
     },
     {
+      "label": "check: renovate markers",
+      "type": "shell",
+      "command": "python3",
+      "args": ["-m", "meta.scripts.tree_checks.check_renovate_markers"],
+      "presentation": {
+        "reveal": "silent",
+        "panel": "dedicated",
+        "showReuseMessage": false,
+        "clear": true,
+        "revealProblems": "onProblem"
+      },
+      "problemMatcher": {
+        "owner": "check-renovate-markers",
+        "source": "check_renovate_markers",
+        "fileLocation": ["relative", "${workspaceFolder}"],
+        "severity": "error",
+        "pattern": {
+          "regexp": "^(\\S+):(\\d+):(\\d+)-(\\d+):\\s+(.+)$",
+          "file": 1,
+          "line": 2,
+          "column": 3,
+          "endColumn": 4,
+          "message": 5
+        }
+      }
+    },
+    {
       "label": "check: python version",
       "type": "shell",
       "command": "uv",
