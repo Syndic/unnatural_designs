@@ -13,16 +13,19 @@ It verified the Sunset projector's scenes, timers and white-channel tests
 
 No automated tests. Last checked by hand on 2026-11-29: 10-minute captures at 2 fps on a MacBook
 Pro camera (1920×1080) and `region.swift` on each. The Python scripts were last run on 2026-11-27.
+The build was last checked on 2027-01-01: the bundle's signature verified, and it asked for camera
+permission.
 
 ## Building
 
 `capture.swift` needs camera permission. A plain `swiftc` build run from a terminal should get it
 through the terminal app, as the Bluetooth probes do, but that is untested for the camera. The app
 bundle works from anywhere, an agent's shell included (see the [workbench README](../README.md)).
-On the macOS host, with Xcode or its command-line tools:
+On the macOS host, from the repository root, with a current `python3` and Xcode or its command-line
+tools:
 
 ```bash
-workbench/light_meter/build.sh <outdir>
+python3 -m workbench.light_meter.build <outdir>
 ```
 
 That writes `<outdir>/LightMeter.app`.

@@ -20,14 +20,16 @@ run from anywhere, an agent's shell included (see the [workbench README](../READ
 No automated tests. Last checked by hand on 2026-11-29: all three built, `BLEScan` found the Sunset
 projector, and `BLEPoke` drove it with the default UUIDs. `BLEGatt` drove the projector throughout
 its investigation, but its current version (argument checking, configurable UUIDs) has not yet
-reached a device.
+reached a device. The build was last checked on 2027-01-01: each bundle's signature verified, and
+each asked for Bluetooth permission.
 
 ## Building
 
-On the macOS host, with Xcode or its command-line tools:
+On the macOS host, from the repository root, with a current `python3` and Xcode or its command-line
+tools:
 
 ```bash
-workbench/ble_probe/build.sh <outdir>
+python3 -m workbench.ble_probe.build <outdir>
 ```
 
 That writes `BLEScan.app`, `BLEGatt.app` and `BLEPoke.app` into `<outdir>`. Each asks for Bluetooth

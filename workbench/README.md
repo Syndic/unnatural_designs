@@ -37,6 +37,12 @@ macOS grants Bluetooth and camera access to the app responsible for a process. F
 that's the terminal: a plain `swiftc` build of a host tool works, and macOS asks once on the
 terminal's behalf (checked for Bluetooth from Ghostty). From an app that doesn't declare the
 matching usage key — Claude, for one — the process is killed instead. A bundle launched with
-`open` is its own responsible app, so it works from anywhere; `macos_app.sh`, shared by the host
-tools, builds one. Each build is ad-hoc signed, and macOS may ask for permission again after a
-rebuild.
+`open` is its own responsible app, so it works from anywhere. Each host tool builds its own from the
+repository root, through the shared `macos_app.py`:
+
+```bash
+python3 -m workbench.ble_probe.build <outdir>
+python3 -m workbench.light_meter.build <outdir>
+```
+
+Each build is ad-hoc signed, and macOS may ask for permission again after a rebuild.
