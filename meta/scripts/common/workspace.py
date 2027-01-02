@@ -92,6 +92,11 @@ def col_range(file: Path, lineno: int, needle: str) -> tuple[int, int]:
         return 1, 2
 
 
+def diagnostic(rel: Path | str, lineno: int, cols: tuple[int, int], message: str) -> str:
+    """`file:line:start-end: message`, the shape .vscode/tasks.json's problem matcher parses."""
+    return f"{rel}:{lineno}:{cols[0]}-{cols[1]}: {message}"
+
+
 def registered_modules(root: Path) -> dict[Path, int]:
     """Parse use directives from go.work, returning {module_path: 1-based line in go.work}.
 

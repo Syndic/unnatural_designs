@@ -29,7 +29,7 @@ import tomllib
 from pathlib import Path
 
 from meta.scripts.common.workflows import action_steps, action_yaml_files
-from meta.scripts.common.workspace import col_range, workspace_root
+from meta.scripts.common.workspace import col_range, diagnostic, workspace_root
 
 PIN_FILE = ".python-version"
 
@@ -49,11 +49,6 @@ _MATRIX_REF_RE = re.compile(r"^\$\{\{\s*matrix\.([A-Za-z0-9_-]+)\s*\}\}$")
 _EXPRESSION_RE = re.compile(r"\$\{\{.*\}\}")
 
 
-def _problem(rel: Path | str, lineno: int, cols: tuple[int, int], message: str) -> str:
-    """`file:line:start-end: message`, the shape .vscode/tasks.json's problem matcher parses."""
-    return f"{rel}:{lineno}:{cols[0]}-{cols[1]}: {message}"
-
-
 def _locate(path: Path, needle: str) -> tuple[int, tuple[int, int]]:
     """1-based line number of `needle`'s first occurrence in `path`, plus its column range."""
     for lineno, line in enumerate(path.read_text().splitlines(), start=1):
@@ -67,14 +62,16 @@ def read_pin(root: Path) -> tuple[str | None, list[str]]:
     path = root / PIN_FILE
     if not path.is_file():
         return None, [
-            _problem(PIN_FILE, 1, (1, 2), "missing: the canonical Python language level lives here")
+            diagnostic(
+                PIN_FILE, 1, (1, 2), "missing: the canonical Python language level lives here"
+            )
         ]
 
     raw = path.read_text()
     version = raw.strip()
     if not _PIN_RE.match(version):
         return None, [
-            _problem(
+            diagnostic(
                 PIN_FILE,
                 1,
                 (1, max(len(version), 1) + 1),
@@ -87,7 +84,9 @@ def read_pin(root: Path) -> tuple[str | None, list[str]]:
     # is the kind of thing that works locally and fails on a runner.
     if raw != version + "\n":
         problems.append(
-            _problem(PIN_FILE, 1, (1, len(version) + 1), "must be one line plus a trailing newline")
+            diagnostic(
+                PIN_FILE, 1, (1, len(version) + 1), "must be one line plus a trailing newline"
+            )
         )
     return version, problems
 
@@ -115,7 +114,7 @@ def check_pyproject(root: Path, version: str) -> list[str]:
 
     lineno, cols = _locate(path, "requires-python")
     return [
-        _problem(
+        diagnostic(
             rel,
             lineno,
             cols,
@@ -138,7 +137,7 @@ def check_module_bazel(root: Path, version: str) -> list[str]:
         match = _MODULE_BAZEL_RE.search(line)
         if match and match.group(1) != version:
             problems.append(
-                _problem(
+                diagnostic(
                     rel,
                     lineno,
                     col_range(path, lineno, match.group(1)),
@@ -161,7 +160,7 @@ def check_dockerfile(root: Path, version: str) -> list[str]:
         match = _DOCKERFILE_ARG_RE.match(line)
         if match and match.group(1) != version:
             problems.append(
-                _problem(
+                diagnostic(
                     rel,
                     lineno,
                     col_range(path, lineno, match.group(1)),
@@ -250,7 +249,7 @@ def check_workflows(root: Path, version: str | None = None) -> list[str]:
         steps, parse_problems = action_steps(path)
 
         for lineno, message in sorted(parse_problems.items()):
-            problems.append(_problem(rel, lineno, (1, 2), message))
+            problems.append(diagnostic(rel, lineno, (1, 2), message))
 
         for step in steps:
             uses, inputs = step.uses, step.inputs
@@ -263,7 +262,7 @@ def check_workflows(root: Path, version: str | None = None) -> list[str]:
             if version_file is not None and literal is not None:
                 _, lineno = literal
                 problems.append(
-                    _problem(
+                    diagnostic(
                         rel,
                         lineno,
                         col_range(path, lineno, "python-version"),
@@ -276,7 +275,7 @@ def check_workflows(root: Path, version: str | None = None) -> list[str]:
                 value, lineno = version_file
                 if value != PIN_FILE:
                     problems.append(
-                        _problem(
+                        diagnostic(
                             rel,
                             lineno,
                             col_range(path, lineno, "python-version-file"),
@@ -290,7 +289,7 @@ def check_workflows(root: Path, version: str | None = None) -> list[str]:
                 cols = col_range(path, lineno, "python-version")
                 message = _literal_problem(value, step.matrix, version)
                 if message is not None:
-                    problems.append(_problem(rel, lineno, cols, message))
+                    problems.append(diagnostic(rel, lineno, cols, message))
             else:
                 # Neither input. v7 does not fall back to the runner's Python: it looks for
                 # `.python-version` in the *working directory* (`resolveVersionInputFromDefault
@@ -299,7 +298,7 @@ def check_workflows(root: Path, version: str | None = None) -> list[str]:
                 # subdirectory silently finds nothing and the step takes the runner default
                 # instead. Naming the file is what makes that dependency visible at the step.
                 problems.append(
-                    _problem(
+                    diagnostic(
                         rel,
                         step.line,
                         (1, 2),

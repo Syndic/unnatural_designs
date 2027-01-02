@@ -234,6 +234,7 @@ between them — see [What makes a check binding](#what-makes-a-check-binding) b
 | go.work consistency/completeness check | every Go module in the repo is registered in `go.work`                      |
 | ADR number uniqueness check            | ADR numbers are unique repo-wide and filenames are `NNNN-kebab-slug.md`     |
 | Python version consistency check       | every Python language-level declaration agrees with `//:.python-version`    |
+| Go version consistency check           | Bazel's and the devcontainer's Go match `go.work`; no `go.mod` is above it  |
 | Secrets check                          | `secrets/` contains no committed files other than `secrets.md`              |
 | Ware registry check                    | every ware has an importable name, a version that parses and a pattern set  |
 | Version file check                     | every ware's version file holds the version its branch calls for            |
@@ -458,6 +459,7 @@ match CI:
 | `ty` (type diagnostics)       | `*.py` files                      |
 | `check-modules`      | `go.mod`, `pyproject.toml`, `uv.lock`, workflow `.yml`, `.golangci.yml` |
 | `check-go-work`      | `go.mod`, `go.work`                        |
+| `check-go-version`   | `go.work`, `MODULE.bazel`, `devcontainer.json`, `go.mod` |
 | `shellcheck`         | `*.sh` files                               |
 
 **Viewing coverage locally**: run `bazel coverage //...` from the repo root, then open the Command
@@ -631,11 +633,15 @@ its field. Keep that true, or make the order deliberate — as the two language-
 do.
 
 - **Language toolchain SDKs** — the Go and Python version pins, tracked across `MODULE.bazel`,
-  `go.work`, per-module `go.mod`, [`.python-version`](.python-version), the devcontainer
+  `go.work`, [`.python-version`](.python-version), the devcontainer
   Dockerfile's `PYTHON_VERSION` arg, and the Go toolchain `version` *option* on the `go` feature in
   `devcontainer.json`. Note the option is a different dependency from the feature reference that
   carries it: `matchDepNames: ["go", "python"]` matches the toolchain option, not
   `ghcr.io/devcontainers/features/go`, so a feature-package major lands ungrouped on its own PR.
+  [`check_go_version.py`](meta/scripts/tree_checks/check_go_version.py) fails a PR that moves only
+  some of Go's sites. A module's `go.mod` is not one of them: its `go` line is the oldest Go the
+  module supports. Renovate proposes no bump for that line, though bumping a dependency that needs a
+  newer Go raises it.
   Two Python sites are reached by *stock* managers rather than custom regexes, and both are named
   in the rule's `matchManagers` for that reason: **`pyenv`** reads `.python-version`, and
   **`pep621`** reads `pyproject.toml`'s `requires-python`. Omitting either splits a Python major

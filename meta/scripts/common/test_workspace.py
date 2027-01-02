@@ -13,6 +13,7 @@ from unittest.mock import patch
 from meta.scripts.common import workspace
 from meta.scripts.common.workspace import (
     col_range,
+    diagnostic,
     exit_status,
     find_files,
     find_go_modules,
@@ -143,6 +144,11 @@ class TestFindFiles(unittest.TestCase):
             (root / "a" / "go.mod").write_text("module a\n")
             (root / "a" / "go.sum").write_text("")
             self.assertEqual(find_files(root, "go.mod"), [root / "a" / "go.mod"])
+
+
+class TestDiagnostic(unittest.TestCase):
+    def test_is_the_shape_the_problem_matcher_parses(self):
+        self.assertEqual(diagnostic(Path("a/b.txt"), 3, (4, 9), "stale"), "a/b.txt:3:4-9: stale")
 
 
 class TestColRange(unittest.TestCase):

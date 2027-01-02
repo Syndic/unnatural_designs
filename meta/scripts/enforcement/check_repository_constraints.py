@@ -35,7 +35,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from meta.scripts.common.workspace import col_range, exit_status, workspace_root
+from meta.scripts.common.workspace import col_range, diagnostic, exit_status, workspace_root
 from meta.scripts.enforcement import ci_enforcement_manifest
 from meta.scripts.enforcement.ci_enforcement_manifest import (
     IGNORED_RULE_FIELDS,
@@ -315,15 +315,14 @@ def fetch_rules(
 
 
 def _problem(root: Path, message: str) -> str:
-    """`file:line:start-end: message`, the shape .vscode/tasks.json's problem matcher parses."""
+    """A diagnostic on the manifest's `_ANCHOR` line."""
     manifest = root / MANIFEST
     lineno = 1
     for number, line in enumerate(manifest.read_text().splitlines(), start=1):
         if line.startswith(_ANCHOR):
             lineno = number
             break
-    start, end = col_range(manifest, lineno, _ANCHOR)
-    return f"{MANIFEST}:{lineno}:{start}-{end}: {message}"
+    return diagnostic(MANIFEST, lineno, col_range(manifest, lineno, _ANCHOR), message)
 
 
 def main(argv: list[str] | None = None) -> int:
