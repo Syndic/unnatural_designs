@@ -5,7 +5,7 @@ modules' rationale; what every package shares is below.
 
 | Package                                         | Subject                                                                                             |
 | ----------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| [`common/`](common/README.md)                   | Helpers the other packages share: workspace discovery, workflow YAML, the runfiles root             |
+| [`common/`](common/README.md)                   | Helpers the other packages share: workspace discovery, workflow YAML, GitHub's API, polling         |
 | [`path_classification/`](path_classification/README.md) | The named path pattern sets, and the classifier workflows gate on                           |
 | [`tree_checks/`](tree_checks/README.md)         | Cross-cutting invariants over the tree that fit inside no single language toolchain                  |
 | [`enforcement/`](enforcement/README.md)         | What `main` requires, and the guards holding workflows and the live repository to it                |

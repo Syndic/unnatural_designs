@@ -102,6 +102,56 @@ py_test(
     ],
 )
 
+py_library(
+    name = "github_lib",
+    srcs = ["github.py"],
+    visibility = ["//meta/scripts:__subpackages__"],
+)
+
+py_library(
+    name = "in_memory_github_lib",
+    testonly = True,
+    srcs = ["in_memory_github.py"],
+    visibility = ["//meta/scripts:__subpackages__"],
+    deps = [":github_lib"],
+)
+
+py_test(
+    name = "test_github",
+    size = "small",
+    srcs = ["test_github.py"],
+    main = "test_github.py",
+    deps = [
+        ":github_lib",
+        ":in_memory_github_lib",
+    ],
+)
+
+py_test(
+    name = "test_in_memory_github",
+    size = "small",
+    srcs = ["test_in_memory_github.py"],
+    main = "test_in_memory_github.py",
+    deps = [
+        ":github_lib",
+        ":in_memory_github_lib",
+    ],
+)
+
+py_library(
+    name = "polling_lib",
+    srcs = ["polling.py"],
+    visibility = ["//meta/scripts:__subpackages__"],
+)
+
+py_test(
+    name = "test_polling",
+    size = "small",
+    srcs = ["test_polling.py"],
+    main = "test_polling.py",
+    deps = [":polling_lib"],
+)
+
 # The repository root as a test sees it. Visible to the other two packages whose tests read files
 # by path; why it is never resolved is the module docstring.
 py_library(

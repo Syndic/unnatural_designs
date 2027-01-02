@@ -40,9 +40,8 @@ repo settings rather than with the commit, which is why it runs as `security.yml
 `Repository constraint enforcement manifest consistency check` and on that workflow's Monday cron.
 It compares the manifest against the rules GitHub reports for `main` and fails on any disagreement
 in either direction, naming the contexts that moved rather than printing two lists. Every
-unreadable answer fails too: a `4xx` at once, a `5xx` or timeout after a bounded retry, and a `200`
-of unexpected shape without retrying — a guard that could not check has not passed. Its own test
-exercises that policy with an injected opener rather than trusting the comment. It never writes the
-manifest, because bringing the demand into line with the repository is a change like any other
-and goes through review; see
+unreadable answer fails too, since a guard that could not check has not passed. It reads through
+[`common/github.py`](../common/github.py), whose docstring has what is retried and what fails at
+once. It never writes the manifest, because bringing the demand into line with the repository is a
+change like any other and goes through review; see
 [ADR 0003](../../docs/adr/0003-the-enforcement-manifest-is-a-demand-not-a-mirror.md).

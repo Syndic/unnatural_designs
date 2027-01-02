@@ -26,3 +26,13 @@ it.
 
 `step_shell.py` installs stub commands, builds the environment for a test that runs a step's script,
 and reads back the outputs the step wrote; `test_step_shell.py` covers it.
+
+`github.py` is how a module reaches GitHub's REST API: it reads a path or writes to one, and holds
+every caller to the same rules for retries, refusals, redirects and paging. The rules, and when an
+operation earns a named helper, are its docstring; `test_github.py` covers it. Tests of its callers
+use `in_memory_github.py`, which replaces only the HTTP layer, so they run those rules too;
+`test_in_memory_github.py` covers it.
+
+`polling.py` repeats a read until a condition holds or a time budget runs out, and tells a
+condition that never held from a read that never worked. It knows nothing about GitHub: the caller
+names the exception that means "unavailable, keep going". `test_polling.py` covers it.
