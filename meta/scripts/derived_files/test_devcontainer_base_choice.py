@@ -14,7 +14,8 @@ The steps are run rather than matched, for the reason
 real `meta/` and a Dockerfile the test controls, under the test's own interpreter, with a stub
 `docker` playing the registry. What each answer means, the retries included, is
 :test_base_image_served's; here it is that each step asks the right question and passes the answer
-on. The `if:` conditions have no runnable equivalent and are compared.
+on. The `if:` conditions and the smoke tests' commands have no runnable equivalent here and are
+compared.
 """
 
 import re
@@ -36,6 +37,9 @@ _REPO = "ghcr.io/syndic/unnatural_designs-devcontainer-base"
 _PIN = "sha256:" + "a" * 64
 _OTHER = "sha256:" + "b" * 64
 _SHA = "c" * 40
+
+# What `//meta/devcontainer_base:load` tags the image it loads.
+_LOADED = "devcontainer-base:ci"
 
 # The condition under which a consumer's base is the tree's own rather than the published pin.
 _FROM_TREE = "needs.changes.outputs.pin != 'published'"
@@ -164,7 +168,7 @@ class ProbeTest(unittest.TestCase):
         self.assertEqual(run.returncode, 0, run.log)
         self.assertEqual(run.outputs, {"pin": state})
 
-    def test_a_change_moving_the_pin_is_not_probed(self):
+    def test_a_base_edit_is_not_probed(self):
         """Its image publishes on merge, so an unresolvable pin there is expected, not a failure."""
         run = probe("true")
         self.assert_state(run, "edited")
@@ -235,7 +239,7 @@ class AdvisoryCheckTest(unittest.TestCase):
     the registry itself, since re-running just this failed job reuses `changes`' old answer.
     """
 
-    def test_a_change_moving_the_pin_passes_without_asking(self):
+    def test_a_base_edit_passes_without_asking(self):
         run = advisory("edited", docker="missing")
         self.assertEqual(run.returncode, 0, run.log)
         self.assertEqual(run.asked, [])
@@ -326,11 +330,33 @@ class WiringTest(unittest.TestCase):
         self.assertLess(max(needs_key), removals[0])
         self.assertLess(removals[0], steps.index(build_step()))
 
+    def test_the_consumer_build_runs_its_smoke_test(self):
+        """`runCmd` is optional in devcontainers/ci: without it the image builds, nothing in it is
+        checked, and the required check passes."""
+        self.assertEqual(
+            build_step().get("with", {}).get("runCmd"),
+            "python3 -m meta.scripts.devcontainer_smoke.smoke_test_devcontainer",
+        )
+        self.assertNotIn("continue-on-error", build_step())
+
+    def test_every_base_build_is_loaded_and_then_smoke_tested(self):
+        steps = _JOBS["base-image"]["steps"]
+        load = step("base-image", lambda s: "//meta/devcontainer_base:load" in s.get("run", ""))
+        smoke = step("base-image", lambda s: s.get("name") == "Smoke test the base image")
+        self.assertEqual(
+            smoke["run"],
+            f"python3 -m meta.scripts.devcontainer_smoke.smoke_test_base_image {_LOADED}",
+        )
+        self.assertLess(steps.index(load), steps.index(smoke))
+        for required in (load, smoke):
+            with self.subTest(step=required["name"]):
+                self.assertNotIn("if", required)
+                self.assertNotIn("continue-on-error", required)
+
     def test_the_build_uses_the_pin_only_when_it_is_published(self):
         self.assertEqual(
             build_step().get("env", {}).get("DEVCONTAINER_BASE_IMAGE"),
-            "${{ needs.changes.outputs.pin == 'published' && 'pinned-base' "
-            "|| 'devcontainer-base:ci' }}",
+            f"${{{{ needs.changes.outputs.pin == 'published' && 'pinned-base' || '{_LOADED}' }}}}",
         )
 
     def test_an_unpublished_pin_builds_the_consumer_whatever_the_change_touched(self):

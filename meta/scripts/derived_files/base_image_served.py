@@ -10,8 +10,9 @@ sync_base_image_pin.py, so the digest has one parser.
 
     python3 -m meta.scripts.derived_files.base_image_served probe --base-edited <true|false>
 
-`changes`' probe. Writes the step output `pin`: `edited` when this change moves the pin, whose image
-`publish` pushes on merge, otherwise `published` or `unpublished`.
+`changes`' probe. Writes the step output `pin`: `edited` when this change touches a path in the
+`BASE` pattern set, moving the pin or not, since `publish` pushes the image on merge either way;
+otherwise `published` or `unpublished`.
 
     python3 -m meta.scripts.derived_files.base_image_served check --probed <pin>
 

@@ -33,21 +33,35 @@ _NOT_SERVED = {
     "timed out": (subject.Inspection(None, "", ""), ["timed out"]),
 }
 
+# One valid invocation of each command.
+_EVERY_COMMAND = (
+    ("probe", "--base-edited", "false"),
+    ("check", "--probed", "published"),
+    ("verify", "--tag", "latest"),
+)
+
 
 class Ran:
-    """One run of `main`, answered by `answers` in turn and then by the last of them."""
+    """One run of `main`, answered by `answers` in turn and then by the last of them. An exception
+    among them is raised, as an inspector that cannot run would."""
 
     def __init__(
-        self, *argv: str, answers: list[subject.Inspection], dockerfile: str = _DOCKERFILE
+        self,
+        *argv: str,
+        answers: list[subject.Inspection | Exception],
+        dockerfile: str = _DOCKERFILE,
     ):
         self.asked: list[str] = []
         self.slept: list[float] = []
-        remaining: Iterator[subject.Inspection] = iter(answers)
+        remaining: Iterator[subject.Inspection | Exception] = iter(answers)
         last = answers[-1]
 
         def inspector(ref: str) -> subject.Inspection:
             self.asked.append(ref)
-            return next(remaining, last)
+            answer = next(remaining, last)
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
 
         with tempfile.TemporaryDirectory() as tmp:
             pin_file, output = Path(tmp) / "Dockerfile", Path(tmp) / "output"
@@ -66,21 +80,17 @@ class Ran:
 
 
 class _CommandCase(unittest.TestCase):
-    def assert_failed_as_an_error(self, ran: Ran):
+    def assert_failed_as_an_error(self, ran: Ran, asked: list[str] | None = None):
         self.assertEqual(ran.code, 1)
         self.assertEqual(len(ran.errors), 1, ran.log)
         self.assertIn("base_image_served.py failed", ran.errors[0])
         self.assertEqual(ran.outputs, {})
-        self.assertEqual(ran.asked, [])
+        self.assertEqual(ran.asked, asked or [])
 
 
 class EveryCommandTest(_CommandCase):
     def test_an_unreadable_pin_fails_every_command_without_asking(self):
-        for argv in (
-            ("probe", "--base-edited", "false"),
-            ("check", "--probed", "published"),
-            ("verify", "--tag", "latest"),
-        ):
+        for argv in _EVERY_COMMAND:
             with self.subTest(argv=argv):
                 ran = Ran(*argv, answers=[_SERVED], dockerfile="FROM debian\n")
                 self.assert_failed_as_an_error(ran)
@@ -88,23 +98,11 @@ class EveryCommandTest(_CommandCase):
 
     def test_a_registry_that_cannot_be_asked_is_an_error(self):
         """A runner without `docker` says nothing about the pin."""
-        for argv in (
-            ("probe", "--base-edited", "false"),
-            ("check", "--probed", "published"),
-            ("verify", "--tag", "latest"),
-        ):
-            with (
-                self.subTest(argv=argv),
-                tempfile.TemporaryDirectory() as tmp,
-                mock.patch("sys.stdout", StringIO()) as out,
-                mock.patch.dict(os.environ, {"GITHUB_OUTPUT": f"{tmp}/output"}),
-            ):
-                dockerfile = Path(tmp) / "Dockerfile"
-                dockerfile.write_text(_DOCKERFILE, encoding="utf-8")
-                absent = mock.Mock(side_effect=FileNotFoundError("docker"))
-                self.assertEqual(subject.main([*argv], dockerfile=dockerfile, inspector=absent), 1)
-                self.assertIn("::error::base_image_served.py failed", out.getvalue())
-                self.assertFalse((Path(tmp) / "output").exists())
+        for argv in _EVERY_COMMAND:
+            with self.subTest(argv=argv):
+                ran = Ran(*argv, answers=[FileNotFoundError("docker")])
+                self.assert_failed_as_an_error(ran, asked=[_BY_DIGEST])
+                self.assertEqual(ran.slept, [])
 
 
 class ProbeTest(_CommandCase):
@@ -123,7 +121,7 @@ class ProbeTest(_CommandCase):
                 for text in logged:
                     self.assertIn(text, ran.log)
 
-    def test_a_change_moving_the_pin_is_not_asked_about(self):
+    def test_a_base_edit_is_not_asked_about(self):
         ran = Ran("probe", "--base-edited", "true", answers=[_SERVED])
         self.assertEqual((ran.code, ran.outputs), (0, {"pin": "edited"}))
         self.assertEqual(ran.asked, [])
@@ -153,7 +151,7 @@ class CheckTest(_CommandCase):
                 self.assertIn("title=Base image pin not published", ran.errors[0])
                 self.assertIn("re-run this check", ran.errors[0])
 
-    def test_a_change_moving_the_pin_passes_without_asking(self):
+    def test_a_base_edit_passes_without_asking(self):
         ran = Ran("check", "--probed", "edited", answers=[_NOT_SERVED["absent"][0]])
         self.assertEqual((ran.code, ran.asked), (0, []))
 

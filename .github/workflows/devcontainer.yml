@@ -63,9 +63,8 @@ jobs:
           --emit changed
           --emit base
 
-      # `published`, `unpublished`, or `edited` when this change moves the pin. The jobs below
-      # answer `unpublished` with a base build rather than a pass; see README.md "What makes a check
-      # binding". An error fails the job rather than picking a state.
+      # base_image_served.py defines the states. The jobs below answer `unpublished` with a base
+      # build rather than a pass; see README.md "What makes a check binding".
       - id: pin
         env:
           BASE_EDITED: ${{ steps.classify.outputs.base }}

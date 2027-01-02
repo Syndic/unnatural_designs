@@ -87,7 +87,8 @@ BASE = (
 #
 # The smoke tests are here for SETS_MODULE's reason: they are what the build is checked with, and
 # nothing else runs them against an image. That covers only the consumer's. The base image's runs
-# when the pin moves or is not served, and being in `BASE` would make an edit to it a publish.
+# when a `BASE` path changes or the pin is not served, and being in `BASE` would make an edit to it
+# a publish.
 CHANGED = (
     r"^\.devcontainer/",
     r"^\.github/workflows/devcontainer\.yml$",

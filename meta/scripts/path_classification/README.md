@@ -39,11 +39,8 @@ only CI reads counts toward no ware.
 
 `classify_changed_paths.py` and
 [`derived_files/base_image_pin_hook.py`](../derived_files/base_image_pin_hook.py) are its consumers.
-The first turns changed paths into `name=true|false` step outputs: a three-dot diff for
-`devcontainer.yml`, which has it pick the base from the event, and for
-`commit-file-via-app-selftest.yml`, which names one, and a list on stdin for the
-[`regenerate-derived-files`](../../../.github/actions/regenerate-derived-files/action.yml) action,
-whose caller may not have committed its changes. An empty list is refused. The second is the
+The first turns changed paths into `name=true|false` step outputs; its docstring says where each
+caller's paths come from. An empty list is refused. The second is the
 `base-image-pin` pre-commit entry, which exists because pre-commit's `files:` cannot read a shared
 definition — so the hook takes no filter, gates on the shared set itself, and does nothing on a
 commit touching none of it. `test_classify_changed_paths_callers.py` holds every `--emit` those
