@@ -19,14 +19,13 @@ the batch while its *minor* bumps leave it, and no single rule expresses "minor-
 toolchain's minor". See README's "Dependency updates" and .claude/CLAUDE.md "CodeQL runs as advanced
 setup".
 
-A rule that sets no `groupName` can sit anywhere, but only while no other rule sets the same field:
-Renovate merges field by field, so the last writer wins per field. Nothing would report a second
-writer either, so that is held here too.
+The last writer wins per field, so a rule that sets no `groupName` can sit anywhere only while no
+other rule sets any of its fields. Nothing would report a second writer, so that is held here too.
 
-The rule disabling the devcontainer base-image *pin* is one of those, and its content is held as
-well: without it Renovate proposes bumps to a derived file. Not to be confused with the
-`devcontainer base image` group, which is a different dependency — the upstream Debian base the
-image is assembled over, which Renovate is *supposed* to bump.
+One such rule disables the devcontainer base-image *pin*, and its content is held as well: without
+it Renovate proposes bumps to a derived file. Not to be confused with the `devcontainer base image`
+group, which is a different dependency — the upstream Debian base the image is assembled over, which
+Renovate is *supposed* to bump.
 """
 
 import json
@@ -115,9 +114,7 @@ def contested_fields(rules: list[dict]) -> list[str]:
     ungrouped = [rule for rule in rules if "groupName" not in rule]
     if not ungrouped:
         raise AssertionError("every rule sets a `groupName`, so there is nothing to check")
-    return sorted(
-        {field for rule in ungrouped for field in rule if _is_setting(field) and writers[field] > 1}
-    )
+    return sorted({field for rule in ungrouped for field in rule if writers[field] > 1})
 
 
 def _is_setting(field: str) -> bool:
