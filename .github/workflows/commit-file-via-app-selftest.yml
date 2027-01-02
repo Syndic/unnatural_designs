@@ -190,7 +190,19 @@ jobs:
           fi
           echo "tip=${TIP}" >> "${GITHUB_OUTPUT}"
 
-      # Restore the working tree so the second action run sees no diff.
+      # README.md still differs from the index here, so an action that read an empty list as "every
+      # changed file" would commit it. The no-op assertion below covers this run too.
+      - name: Run the action again with an empty list
+        if: steps.gate.outputs.run == 'true'
+        uses: ./.github/actions/commit-file-via-app
+        with:
+          client-id: ${{ vars.RENOVATE_HELPER_CLIENT_ID }}
+          private-key: ${{ secrets.RENOVATE_HELPER_PRIVATE_KEY }}
+          branch: ${{ env.SCRATCH_BRANCH }}
+          file-paths: ""
+          commit-message: "test: this commit must never land (empty-list no-op)"
+
+      # Restore the working tree so the next action run sees no diff.
       - name: Revert the working-tree change
         if: steps.gate.outputs.run == 'true'
         run: git checkout -- README.md
@@ -205,16 +217,6 @@ jobs:
           file-paths: |
             README.md
           commit-message: "test: this commit must never land (no-diff no-op)"
-
-      - name: Run the action again with an empty list
-        if: steps.gate.outputs.run == 'true'
-        uses: ./.github/actions/commit-file-via-app
-        with:
-          client-id: ${{ vars.RENOVATE_HELPER_CLIENT_ID }}
-          private-key: ${{ secrets.RENOVATE_HELPER_PRIVATE_KEY }}
-          branch: ${{ env.SCRATCH_BRANCH }}
-          file-paths: ""
-          commit-message: "test: this commit must never land (empty-list no-op)"
 
       - name: Assert the no-diff and empty-list runs were no-ops
         if: steps.gate.outputs.run == 'true'

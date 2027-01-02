@@ -94,8 +94,8 @@ a parenthetical) so a tag sweep doesn't trip on it.
 ## commit-file-via-app is a public contract
 
 `.github/actions/commit-file-via-app/` has external consumers referencing it at `@main` — read
-[its README](../.github/actions/commit-file-via-app/README.md) before changing its inputs or its
-no-op-when-no-diff behavior.
+[its README](../.github/actions/commit-file-via-app/README.md), which states the contract, before
+changing its inputs or behavior.
 
 ## Which workflow a check belongs in
 

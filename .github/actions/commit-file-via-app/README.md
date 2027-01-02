@@ -16,16 +16,16 @@ The public contract is:
 - the input surface: `client-id`, `private-key`, `branch`, `file-paths`, `commit-message`;
 - the no-op behavior: files with no working-tree diff are skipped, and if none of the listed files
   changed the action succeeds without committing;
-- the tolerance for a generated `file-paths`: blank lines are ignored, and an empty list is a no-op
-  like one in which nothing changed. So a caller can pass another step's output as it is, without
-  trimming it or checking whether it is empty.
+- the tolerance for a generated `file-paths`: blank lines are ignored and an empty list is a no-op,
+  so a caller need not guard against either. Every other line is taken as a path exactly as
+  written.
 
 Breaking any of these requires preserving compatibility or updating all consumers in lockstep.
 
 ## Known consumers (all `@main`)
 
 - [`renovate-derived-files.yml`](../../workflows/renovate-derived-files.yml) (this repo) — passes a
-  list generated at run time, which is empty when nothing was stale: the `changed-files` output of
+  list generated at run time, the `changed-files` output of
   [`regenerate-derived-files`](../regenerate-derived-files/action.yml). The files it can name are in
   [`changed_derived_files.py`](../../../meta/scripts/derived_files/changed_derived_files.py)
 - `Syndic/.dotfiles` — `.github/workflows/renovate-lock-files.yml`, which passes a fixed list
@@ -34,10 +34,7 @@ Breaking any of these requires preserving compatibility or updating all consumer
 
 [`commit-file-via-app-selftest.yml`](../../workflows/commit-file-via-app-selftest.yml) exercises
 the action end-to-end against a scratch branch on every PR that touches this directory, asserting
-each clause of the contract above: a changed file is committed and web-flow signed with the
-expected content; no changed files, or an empty list, leaves the branch tip untouched; and given
-several paths of which only some changed, with a blank line between them, only the changed ones are
-committed.
+each clause of the contract above; its header lists the cases.
 
 `Action self-test` is a required status check on `main`, which is what makes the exercise a gate
 rather than a report. The workflow runs on every PR and classifies the diff inside the job, because
