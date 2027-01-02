@@ -9,15 +9,15 @@ goes red. Two failures here pass every check while hiding the state they exist t
   - **A gate stops reading the probe.** An unpublished pin then builds against an image GHCR does
     not serve and fails on the pull, or skips the base build that is the merge's evidence.
 
-The shells are run rather than matched, for the reason
+The steps are run rather than matched, for the reason
 //meta/scripts/enforcement:test_devcontainer_required_checks gives: in a scratch tree holding the
-real base_image_served.py and a Dockerfile the test controls, under the test's own interpreter, with
-a stub `docker` playing the registry. The `if:` conditions have no runnable equivalent and are
-compared.
+real `meta/` and a Dockerfile the test controls, under the test's own interpreter, with a stub
+`docker` playing the registry. What each answer means, the retries included, is
+:test_base_image_served's; here it is that each step asks the right question and passes the answer
+on. The `if:` conditions have no runnable equivalent and are compared.
 """
 
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -26,7 +26,7 @@ from pathlib import Path
 
 import yaml
 from meta.scripts.common.runfiles_root import RUNFILES_ROOT
-from meta.scripts.common.step_shell import install_stub, step_env
+from meta.scripts.common.step_shell import install_stub, read_outputs, step_env
 from meta.scripts.common.workflows import job_condition
 
 _WORKFLOW = RUNFILES_ROOT / ".github/workflows/devcontainer.yml"
@@ -40,10 +40,6 @@ _SHA = "c" * 40
 # The condition under which a consumer's base is the tree's own rather than the published pin.
 _FROM_TREE = "needs.changes.outputs.pin != 'published'"
 _PIN_VALUE_RE = re.compile(r"needs\.changes\.outputs\.pin\s*[!=]=\s*'([^']*)'")
-
-# What the steps run, copied into each scratch tree from beside this file.
-_PACKAGE = "meta/scripts/derived_files"
-_HELPERS = ("base_image_served.py", "sync_base_image_pin.py")
 
 # The registry. `serves` answers a digest reference with that digest and a tag with the pin, as
 # `imagetools inspect` does when everything is published. `stale-latest` leaves :latest on another
@@ -93,14 +89,12 @@ class Run:
         env: dict[str, str],
         docker: str = "serves",
         pin: str | None = _PIN,
-        helpers: tuple[str, ...] = _HELPERS,
+        with_meta: bool = True,
     ):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            scripts = root / _PACKAGE
-            scripts.mkdir(parents=True)
-            for name in helpers:
-                shutil.copy(RUNFILES_ROOT / _PACKAGE / name, scripts / name)
+            if with_meta:
+                (root / "meta").symlink_to(RUNFILES_ROOT / "meta")
             (root / ".devcontainer").mkdir()
             pin_line = f"FROM {_REPO}:latest@{pin} AS pinned-base" if pin else "FROM debian"
             (root / ".devcontainer/Dockerfile").write_text(
@@ -110,9 +104,10 @@ class Run:
             bin_dir.mkdir()
             install_stub(bin_dir, "docker", _DOCKER_STUB)
             (bin_dir / "python3").symlink_to(sys.executable)
-            output, log = root / "output", root / "docker.log"
+            output, log, event = root / "output", root / "docker.log", root / "event.json"
             output.touch()
             log.touch()
+            event.write_text("{}", encoding="utf-8")
             done = subprocess.run(
                 ["bash", "-c", script],
                 capture_output=True,
@@ -124,6 +119,7 @@ class Run:
                     **env,
                     RUNNER_TEMP=tmp,
                     GITHUB_SHA=_SHA,
+                    GITHUB_EVENT_PATH=str(event),
                     STUB_PIN=pin or "",
                     STUB_OTHER=_OTHER,
                     STUB_DOCKER=docker,
@@ -133,9 +129,7 @@ class Run:
             self.returncode = done.returncode
             self.stdout = done.stdout
             self.log = f"{done.stdout}{done.stderr}".strip()
-            self.outputs = dict(
-                line.split("=", 1) for line in output.read_text(encoding="utf-8").splitlines()
-            )
+            self.outputs = read_outputs(output)
             self.asked = log.read_text(encoding="utf-8").splitlines()
 
 
@@ -154,12 +148,12 @@ def advisory(state: str, **kwargs) -> Run:
 
 
 class ScratchTreeTest(unittest.TestCase):
-    def test_the_steps_run_the_copies_in_the_scratch_tree(self):
-        """Every other test here passes as vacuously as it fails if the step imports the helper
-        from anywhere else, so without the copies the step has nothing to run."""
-        run = probe("false", helpers=())
+    def test_the_steps_run_what_is_in_the_scratch_tree(self):
+        """If a step could import its module from anywhere else, it would not be reading this
+        tree's Dockerfile as its caller does, so without `meta/` it has nothing to run."""
+        run = probe("false", with_meta=False)
         self.assertNotEqual(run.returncode, 0, run.log)
-        self.assertIn("No module named meta.scripts.derived_files", run.log)
+        self.assertRegex(run.log, "No module named '?meta")
         self.assertEqual(run.outputs, {})
 
 
@@ -231,7 +225,7 @@ class VerifyTest(unittest.TestCase):
         self.assertNotEqual(run.returncode, 0)
         self.assertIn("base_image_served.py failed", run.stdout)
         self.assertEqual(run.asked, [])
-        self.assertEqual(run.log.count("Traceback"), 1, "the helper ran more than once")
+        self.assertEqual(run.stdout.count("base_image_served.py failed"), 1, run.log)
 
 
 class AdvisoryCheckTest(unittest.TestCase):
@@ -317,6 +311,21 @@ class WiringTest(unittest.TestCase):
             with self.subTest(step=load.get("name") or load.get("uses")):
                 self.assertEqual(load.get("if"), _FROM_TREE)
 
+    def test_the_buildbuddy_key_is_gone_before_the_container_sees_the_workspace(self):
+        """setup-bazel-remote writes the key into the workspace devcontainers/ci mounts."""
+        steps = _JOBS["build-and-smoke-test"]["steps"]
+        removals = [i for i, s in enumerate(steps) if s.get("run") == "rm -f .bazelrc.user"]
+        self.assertEqual(len(removals), 1, "expected one step removing .bazelrc.user")
+        self.assertNotIn("if", steps[removals[0]], "a condition could skip it and leave the key")
+        needs_key = [
+            i
+            for i, s in enumerate(steps)
+            if s.get("uses") == "./.github/actions/setup-bazel-remote"
+            or s.get("run", "").startswith("bazel ")
+        ]
+        self.assertLess(max(needs_key), removals[0])
+        self.assertLess(removals[0], steps.index(build_step()))
+
     def test_the_build_uses_the_pin_only_when_it_is_published(self):
         self.assertEqual(
             build_step().get("env", {}).get("DEVCONTAINER_BASE_IMAGE"),
@@ -331,7 +340,7 @@ class WiringTest(unittest.TestCase):
     def test_a_manual_run_takes_the_base_path_on_main(self):
         """The republish: base and consumer built and smoke-tested, then published."""
         classify = step("changes", lambda s: s.get("id") == "classify")["run"]
-        run = Run(classify.replace("${{ github.event_name }}", "workflow_dispatch"), {})
+        run = Run(classify, {"GITHUB_EVENT_NAME": "workflow_dispatch"})
         self.assertEqual(run.returncode, 0, run.log)
         self.assertEqual(run.outputs, {"changed": "true", "base": "true"})
         self.assertIn(

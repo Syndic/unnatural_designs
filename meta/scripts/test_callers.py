@@ -4,10 +4,12 @@ interpreter that has the packages it imports.
 A stale caller fails loudly, but only when its step runs, and several never run on the PR that
 breaks them: renovate-derived-files.yml waits for a Renovate PR, renovate-run-after-automerge.yml
 for an automerge, and devcontainer.yml's `publish` for a push to `main`. So this reads every place
-a caller can live — workflow and composite-action `run:` text, pre-commit `entry:` and
-`.vscode/tasks.json` — and holds each to a shape it recognises:
+a caller can live — workflow and composite-action `run:` text, the `runCmd` a workflow gives
+`devcontainers/ci`, pre-commit `entry:` and `.vscode/tasks.json` — and holds each to a shape it
+recognises:
 
-  - `python3 -m meta.scripts.<package>.<module>`, optionally behind `uv run [--frozen]`, in `run:`;
+  - `python3 -m meta.scripts.<package>.<module>`, optionally behind `uv run [--frozen]`, in `run:`
+    and `runCmd`;
   - `python[3] -m meta.scripts.<package>.<module>` as a pre-commit `entry:`;
   - a task whose `command` is `python3` with `-m <module>` as its args, or `uv` with
     `run [--frozen] python3 -m <module>`.
@@ -180,7 +182,7 @@ def _walk(node, where: str, parse: dict) -> Found:
 
 
 def workflow_callers(text: str, where: str) -> Found:
-    return _walk(yaml.safe_load(text), where, {"run": shell_callers})
+    return _walk(yaml.safe_load(text), where, {"run": shell_callers, "runCmd": shell_callers})
 
 
 def precommit_callers(text: str, where: str) -> Found:
@@ -354,6 +356,11 @@ class TaskCallersTest(unittest.TestCase):
 
 
 class WalkTest(unittest.TestCase):
+    def test_a_run_cmd_is_read_as_a_run_is(self):
+        text = "jobs: {j: {steps: [{with: {runCmd: python3 -m meta.scripts.a.b}}]}}"
+        (caller,) = workflow_callers(text, "w").callers
+        self.assertEqual((caller.module, caller.uses_uv), ("meta.scripts.a.b", False))
+
     def test_a_mention_outside_run_is_refused(self):
         text = "jobs:\n  j:\n    steps:\n      - name: meta.scripts.a.b\n        run: echo\n"
         found = workflow_callers(text, "w")

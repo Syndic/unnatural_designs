@@ -37,6 +37,7 @@ py_test(
         "//meta/scripts/common:jsonc_lib",
         "//meta/scripts/common:runfiles_root_lib",
         "//meta/scripts/derived_files:sync_base_image_pin_lib",
+        "//meta/scripts/devcontainer_smoke:smoke_test_devcontainer_lib",
         "//meta/scripts/renovate:custom_managers_lib",
         requirement("pyyaml"),
     ],

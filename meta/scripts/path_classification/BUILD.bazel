@@ -24,11 +24,12 @@ py_test(
     name = "test_path_classification_pattern_sets",
     size = "small",
     srcs = ["test_path_classification_pattern_sets.py"],
-    # The two paths the self-test set gates on, so a rename fails here rather than leaving a
-    # pattern and a constant stale together.
+    # The paths the self-test set gates on, and the smoke tests, so a rename fails here rather than
+    # leaving a pattern and a constant stale together.
     data = [
         "//:.github/workflows/commit-file-via-app-selftest.yml",
         "//:composite_actions",
+        "//meta/scripts/devcontainer_smoke:srcs",
     ],
     main = "test_path_classification_pattern_sets.py",
     deps = [

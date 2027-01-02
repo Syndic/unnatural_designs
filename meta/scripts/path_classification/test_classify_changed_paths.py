@@ -1,11 +1,12 @@
 """Tests for classify_changed_paths.py.
 
-Scoped to the script: the pure functions (is_branch_creation, listed_paths, select, classify,
-format_outputs) carry all the non-I/O logic, and TestMain covers which source the paths come from.
-git is stubbed there; the caller workflows run the real diff on PRs.
+Scoped to the script: the pure functions (is_branch_creation, event_base, listed_paths, select,
+classify, format_outputs) carry all the non-I/O logic, and TestMain covers which source the paths
+come from. git is stubbed there; the caller workflows run the real diff on PRs.
 """
 
 import io
+import json
 import subprocess
 import tempfile
 import unittest
@@ -15,6 +16,7 @@ from unittest import mock
 
 from meta.scripts.path_classification.classify_changed_paths import (
     classify,
+    event_base,
     format_outputs,
     is_branch_creation,
     listed_paths,
@@ -45,6 +47,29 @@ class TestIsBranchCreation(unittest.TestCase):
     def test_empty(self):
         # An empty base is not a branch-creation sentinel; let the diff surface the error.
         self.assertFalse(is_branch_creation(""))
+
+
+# It carries two events' fields at once, so reading the wrong one shows.
+_PAYLOAD = {"before": "previous-tip", "pull_request": {"base": {"sha": "base-tip"}}}
+
+
+class TestEventBase(unittest.TestCase):
+    """What each event that starts a workflow is diffed against."""
+
+    def test_a_pull_request_diffs_its_base_branch(self):
+        self.assertEqual(event_base("pull_request", _PAYLOAD), "base-tip")
+
+    def test_a_push_diffs_the_previous_tip(self):
+        self.assertEqual(event_base("push", _PAYLOAD), "previous-tip")
+
+    def test_a_manual_run_has_no_base(self):
+        self.assertIsNone(event_base("workflow_dispatch", _PAYLOAD))
+
+    def test_any_other_event_is_refused(self):
+        for name in ("schedule", "pull_request_target", ""):
+            with self.subTest(event=name), self.assertRaises(SystemExit) as refused:
+                event_base(name, _PAYLOAD)
+            self.assertIn(repr(name), str(refused.exception))
 
 
 class TestListedPaths(unittest.TestCase):
@@ -139,12 +164,25 @@ class TestFormatOutputs(unittest.TestCase):
 class TestMain(unittest.TestCase):
     """Where the paths come from, and that what they classify as reaches $GITHUB_OUTPUT."""
 
-    def emitted(self, *argv: str, stdin: str = "", diff: str = "") -> str:
+    def emitted(
+        self,
+        *argv: str,
+        stdin: str = "",
+        diff: str = "",
+        event: str = "",
+        payload: dict | None = None,
+    ) -> str:
         """What `main` writes for `--emit python --emit go`. `self.git` is the stub git's calls."""
         with tempfile.TemporaryDirectory() as tmp:
-            output = Path(tmp) / "output"
+            output, event_file = Path(tmp) / "output", Path(tmp) / "event.json"
+            event_file.write_text(json.dumps(payload or {}), encoding="utf-8")
+            environ = {
+                "GITHUB_OUTPUT": str(output),
+                "GITHUB_EVENT_NAME": event,
+                "GITHUB_EVENT_PATH": str(event_file),
+            }
             with (
-                mock.patch.dict("os.environ", {"GITHUB_OUTPUT": str(output)}),
+                mock.patch.dict("os.environ", environ),
                 mock.patch("sys.stdin", io.StringIO(stdin)),
                 mock.patch.object(
                     subprocess, "run", return_value=mock.Mock(stdout=diff)
@@ -177,6 +215,34 @@ class TestMain(unittest.TestCase):
     def test_a_new_branch_counts_as_changing_everything(self):
         self.assertEqual(self.emitted("--base", "0" * 40), "python=true\ngo=true\n")
         self.git.assert_not_called()
+
+    def test_the_events_base_is_diffed_from_the_merge_base(self):
+        for event, payload in (
+            ("pull_request", {"pull_request": {"base": {"sha": "abc123"}}}),
+            ("push", {"before": "abc123"}),
+        ):
+            with self.subTest(event=event):
+                emitted = self.emitted(
+                    "--base-from-event", event=event, payload=payload, diff="go.work\n"
+                )
+                self.assertEqual(emitted, "python=false\ngo=true\n")
+                self.assertIn("abc123...HEAD", self.git.call_args.args[0])
+
+    def test_a_push_creating_a_branch_counts_as_changing_everything(self):
+        emitted = self.emitted("--base-from-event", event="push", payload={"before": "0" * 40})
+        self.assertEqual(emitted, "python=true\ngo=true\n")
+        self.git.assert_not_called()
+
+    def test_a_manual_run_counts_as_changing_everything(self):
+        emitted = self.emitted("--base-from-event", event="workflow_dispatch")
+        self.assertEqual(emitted, "python=true\ngo=true\n")
+        self.git.assert_not_called()
+
+    def test_an_event_whose_payload_names_no_base_fails(self):
+        """A base read as empty would diff HEAD against itself and turn every gate off."""
+        for event in ("pull_request", "push"):
+            with self.subTest(event=event), self.assertRaises(KeyError):
+                self.emitted("--base-from-event", event=event)
 
 
 if __name__ == "__main__":
