@@ -20,8 +20,8 @@ docstring.
 
 `base_image_served.py` is the one definition of "GHCR serves the pinned base image", shared by
 `devcontainer.yml`'s pin probe, the advisory `Base image pin published` check, and `publish`'s
-verify step. Its exit status is the contract all three branch on: 0 served, 3 not served for any
-reason, anything else an error none may read as an answer. `test_base_image_served.py` covers it.
+verify step, with a command for each. What each does with served, not served and an error is its
+docstring; `test_base_image_served.py` covers it.
 
 `test_devcontainer_base_choice.py` runs the pin probe, `publish`'s verify step and the advisory
 `Base image pin published` check, using the real helper against a stub `docker`, and holds the

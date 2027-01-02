@@ -28,22 +28,16 @@ in this directory.
 """
 
 import json
-import os
 import re
 import shlex
-import shutil
-import stat
-import subprocess
 import sys
-import tempfile
-import textwrap
 import unittest
-from pathlib import Path
 
 import yaml
 from meta.scripts.common.jsonc import strip_jsonc
 from meta.scripts.common.runfiles_root import RUNFILES_ROOT
 from meta.scripts.derived_files.sync_base_image_pin import pinned_digest
+from meta.scripts.devcontainer_smoke.smoke_test_devcontainer import pinned_uv_version
 from meta.scripts.renovate.custom_managers import extracted
 
 _HERE = RUNFILES_ROOT / ".devcontainer"
@@ -713,62 +707,12 @@ def image_references(instructions: list[tuple[str, str]]) -> list[str]:
     return images
 
 
-def run_smoke_block(
-    pattern: re.Pattern, what: str, *, env: dict[str, str], cwd: Path | None = None
-) -> subprocess.CompletedProcess:
-    """Run the devcontainer.yml smoke-test block `pattern` matches, as written, under strict bash.
+class TestSmokeTestReadsTheUvPin(unittest.TestCase):
+    """The smoke test holds the running uv to the version the Dockerfile's tag names, which only a
+    built image can show. Its own tests cover that; this holds the real uv line to a shape it can
+    read, by the image-pin test's reading, ARGs resolved."""
 
-    `what` names the check for the failure raised when no block matches, so a deleted or reworded
-    check fails its tests rather than passing with nothing run. bash is resolved up front, so
-    `env` may carry a PATH that does not contain it.
-    """
-    block = pattern.search(_DEVCONTAINER_WORKFLOW.read_text(encoding="utf-8"))
-    if block is None:
-        raise AssertionError(f"devcontainer.yml's smoke test no longer {what}")
-    bash = shutil.which("bash")
-    if bash is None:
-        raise AssertionError("bash is needed to run a smoke-test block")
-    return subprocess.run(
-        [bash, "-euo", "pipefail", "-c", textwrap.dedent(block.group(0))],
-        cwd=cwd,
-        capture_output=True,
-        text=True,
-        env=env,
-    )
-
-
-class TestSmokeTestChecksTheUvVersion(unittest.TestCase):
-    """The smoke test fails when the uv it runs is not the version the Dockerfile's tag names.
-
-    The pin test below holds both halves present; this holds them in agreement, which only a
-    built image can show. The block is run as written, against the real Dockerfile and a stub uv,
-    and found by its code rather than its comment, so rewording the comment cannot hide it.
-    """
-
-    _BLOCK_RE = re.compile(
-        r"^( *)want=\"\$\(sed -n 's\|\^COPY --from=ghcr\.io/astral-sh/uv:.*?^\1fi$",
-        re.MULTILINE | re.DOTALL,
-    )
-
-    def run_block(self, reported: str, dockerfile: str) -> subprocess.CompletedProcess:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            (root / ".devcontainer").mkdir()
-            (root / ".devcontainer/Dockerfile").write_text(dockerfile, encoding="utf-8")
-            uv = root / "bin/uv"
-            uv.parent.mkdir()
-            uv.write_text(f"#!/bin/sh\necho 'uv {reported} (x86_64-unknown-linux-musl)'\n")
-            uv.chmod(uv.stat().st_mode | stat.S_IXUSR)
-            return run_smoke_block(
-                self._BLOCK_RE,
-                "checks uv's version",
-                cwd=root,
-                env={**os.environ, "PATH": f"{uv.parent}{os.pathsep}{os.environ['PATH']}"},
-            )
-
-    def pinned_tag(self) -> str:
-        """The tag as the image-pin test reads it, ARGs resolved, rather than another copy of the
-        smoke test's own parse, so a uv line the sed cannot read fails here instead of agreeing."""
+    def test_the_smoke_test_reads_the_version_the_image_reference_names(self):
         dockerfile = _DOCKERFILE.read_text(encoding="utf-8")
         uv = [
             image
@@ -776,61 +720,8 @@ class TestSmokeTestChecksTheUvVersion(unittest.TestCase):
             if image.startswith("ghcr.io/astral-sh/uv:")
         ]
         self.assertEqual(len(uv), 1, f"expected one uv image reference, got {uv}")
-        return uv[0].removeprefix("ghcr.io/astral-sh/uv:").partition("@")[0]
-
-    def test_the_pinned_version_passes(self):
-        done = self.run_block(self.pinned_tag(), _DOCKERFILE.read_text(encoding="utf-8"))
-        self.assertEqual(done.returncode, 0, done.stderr)
-
-    def test_another_version_fails(self):
-        done = self.run_block("0.0.1", _DOCKERFILE.read_text(encoding="utf-8"))
-        self.assertNotEqual(done.returncode, 0)
-        self.assertIn(f"pins '{self.pinned_tag()}'", done.stderr)
-
-    def test_a_dockerfile_it_cannot_read_fails(self):
-        """A reworded COPY line must not leave an empty expectation that nothing is held to.
-
-        Against a real version the mismatch branch already fails; a uv reporting no version would
-        equal the empty expectation, and only the empty-expectation guard stops that passing.
-        """
-        tag = self.pinned_tag()
-        unreadable = f"COPY --from=ghcr.io/astral-sh/uv:{tag} /uv /usr/local/bin/\n"
-        for reported in (tag, ""):
-            with self.subTest(reported=reported):
-                done = self.run_block(reported, unreadable)
-                self.assertNotEqual(done.returncode, 0)
-                self.assertIn("pins ''", done.stderr)
-
-
-class TestSmokeTestRefusesGh(unittest.TestCase):
-    """The smoke test fails when `gh` is on the image's PATH, since `gh` runs on the host.
-
-    Run as written against a PATH this test controls, so the runner's own `gh` decides nothing,
-    and found by its code rather than its comment. Rationale: .claude/CLAUDE.md, "Run all tooling
-    in the devcontainer".
-    """
-
-    _BLOCK_RE = re.compile(
-        r"^( *)if command -v gh >/dev/null; then$.*?^\1fi$", re.MULTILINE | re.DOTALL
-    )
-
-    def run_block(self, with_gh: bool) -> subprocess.CompletedProcess:
-        with tempfile.TemporaryDirectory() as tmp:
-            bin_dir = Path(tmp)
-            if with_gh:
-                gh = bin_dir / "gh"
-                gh.write_text("#!/bin/sh\n")
-                gh.chmod(gh.stat().st_mode | stat.S_IXUSR)
-            return run_smoke_block(self._BLOCK_RE, "refuses gh", env={"PATH": str(bin_dir)})
-
-    def test_an_image_without_gh_passes(self):
-        done = self.run_block(with_gh=False)
-        self.assertEqual(done.returncode, 0, done.stderr)
-
-    def test_an_image_with_gh_fails(self):
-        done = self.run_block(with_gh=True)
-        self.assertNotEqual(done.returncode, 0)
-        self.assertIn("belongs on the host", done.stderr)
+        tag = uv[0].removeprefix("ghcr.io/astral-sh/uv:").partition("@")[0]
+        self.assertEqual(pinned_uv_version(dockerfile), tag)
 
 
 class TestImageReferencesArePinned(unittest.TestCase):

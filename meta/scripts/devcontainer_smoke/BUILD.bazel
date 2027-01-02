@@ -1,0 +1,43 @@
+load("@rules_python//python:defs.bzl", "py_library", "py_test")
+
+# Every module here, for //meta/scripts:test_callers to resolve a `-m` name against.
+filegroup(
+    name = "srcs",
+    srcs = glob(["*.py"]),
+    visibility = ["//meta/scripts:__subpackages__"],
+)
+
+py_library(
+    name = "smoke_test_base_image_lib",
+    srcs = ["smoke_test_base_image.py"],
+)
+
+py_test(
+    name = "test_smoke_test_base_image",
+    size = "small",
+    srcs = ["test_smoke_test_base_image.py"],
+    main = "test_smoke_test_base_image.py",
+    deps = [
+        ":smoke_test_base_image_lib",
+        "//meta/scripts/common:step_shell_lib",
+    ],
+)
+
+# Visible to .devcontainer/ because its config test holds the Dockerfile's uv line to a shape this
+# can read.
+py_library(
+    name = "smoke_test_devcontainer_lib",
+    srcs = ["smoke_test_devcontainer.py"],
+    visibility = ["//.devcontainer:__pkg__"],
+)
+
+py_test(
+    name = "test_smoke_test_devcontainer",
+    size = "small",
+    srcs = ["test_smoke_test_devcontainer.py"],
+    main = "test_smoke_test_devcontainer.py",
+    deps = [
+        ":smoke_test_devcontainer_lib",
+        "//meta/scripts/common:step_shell_lib",
+    ],
+)

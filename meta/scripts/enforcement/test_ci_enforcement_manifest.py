@@ -311,30 +311,35 @@ exit {exit_code}
 def run_fan_in(
     job: Job, results: dict[str, str], api: JobsApi | None = None
 ) -> subprocess.CompletedProcess:
-    """Run a fan-in's real shell with each `needs.<job>.result` replaced by a given outcome.
+    """Run a fan-in's real steps with each `needs.<job>.result` replaced by a given outcome, and
+    return the one that decided the job: the first to fail, or the last.
 
     Executed rather than pattern-matched: asserting on the spelling would fail an idiom that behaves
-    identically and pass one that does not. The tree holds two idioms — `if` fan-ins and
-    `base-image-all`'s `case` — and neither is privileged here.
+    identically and pass one that does not. The tree holds two shapes — one script asking about
+    every upstream, and `base-image-all`'s step for each — and neither is privileged here.
 
     `gh` is a stub answering with `api`, by default `nothing_was_assigned`, so a refusal seen under
     the default is the shell's own and not a failed lookup's.
     """
     api = api or nothing_was_assigned(job)
-    scripts = [step["run"] for step in job.body.get("steps", []) if "run" in step]
-    if len(scripts) != 1:
-        raise AssertionError(f"{job} has {len(scripts)} `run:` steps; which one is the fan-in?")
+    steps = [step for step in job.body.get("steps", []) if "run" in step]
+    if not steps:
+        raise AssertionError(f"{job} has no `run:` step, so nothing in it is the fan-in")
+    for step in steps:
+        # Either would let the job pass over a step that fails here.
+        if unplayed := {"if", "continue-on-error"} & step.keys():
+            raise AssertionError(f"{job} has a step with {sorted(unplayed)}, which is not played")
 
-    script = scripts[0]
+    scripts = [step["run"] for step in steps]
     for needed, result in results.items():
         # Concatenated rather than formatted: every brace in the expression is literal.
         expression = "${{ needs." + needed + ".result }}"
         # Non-vacuity. A substitution that matched nothing would leave one shell for every case
         # below, and each assertion would pass on whichever branch it happened to take — a fan-in
         # that ignores a dependency, in a test written to prove it does not.
-        if expression not in script:
+        if not any(expression in script for script in scripts):
             raise AssertionError(f"{job} does not read {expression}")
-        script = script.replace(expression, result)
+        scripts = [script.replace(expression, result) for script in scripts]
 
     with tempfile.TemporaryDirectory() as tmp:
         stubs = Path(tmp)
@@ -349,9 +354,13 @@ def run_fan_in(
         env = {**os.environ, **_RUN_ENV, "PATH": f"{tmp}:{os.environ['PATH']}"}
         # Would keep the working directory off `sys.path`, which `python3 -m meta.scripts...` needs.
         env.pop("PYTHONSAFEPATH", None)
-        return subprocess.run(
-            ["bash", "-c", script], capture_output=True, text=True, cwd=RUNFILES_ROOT, env=env
-        )
+        for script in scripts:
+            done = subprocess.run(
+                ["bash", "-c", script], capture_output=True, text=True, cwd=RUNFILES_ROOT, env=env
+            )
+            if done.returncode:
+                break
+        return done
 
 
 def branch_filter_problem(filters: dict) -> str | None:

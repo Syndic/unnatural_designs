@@ -16,6 +16,7 @@ py_test(
         "//:workflows",
         "//meta/scripts/common:srcs",
         "//meta/scripts/derived_files:srcs",
+        "//meta/scripts/devcontainer_smoke:srcs",
         "//meta/scripts/enforcement:srcs",
         "//meta/scripts/path_classification:srcs",
         "//meta/scripts/releases:releases_lib",

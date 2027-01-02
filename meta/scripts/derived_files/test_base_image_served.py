@@ -1,18 +1,19 @@
-"""Tests for base_image_served.py: what counts as "GHCR serves the pin", and how each answer exits.
+"""Tests for base_image_served.py: what counts as "GHCR serves the pin", and what each command does
+with each answer.
 
-The exit status is the contract both workflow callers branch on, so every case asserts it: 0 for
-served, NOT_SERVED for every way of not being served, and an exception for a tree whose pin cannot
-be read, which no caller may mistake for either answer.
+Served, not served and an error are three outcomes, and no command may report the third as either of
+the others: an error always fails, and never writes a `pin`.
 """
 
 import os
-import stat
 import tempfile
 import unittest
+from collections.abc import Iterator
 from io import StringIO
 from pathlib import Path
 from unittest import mock
 
+from meta.scripts.common.step_shell import install_stub, read_outputs
 from meta.scripts.derived_files import base_image_served as subject
 from meta.scripts.derived_files.sync_base_image_pin import BASE_REPOSITORY
 
@@ -20,68 +21,174 @@ _PIN = "sha256:" + "a" * 64
 _OTHER = "sha256:" + "b" * 64
 _DOCKERFILE = f"ARG BASE_IMAGE=pinned-base\nFROM {BASE_REPOSITORY}:latest@{_PIN} AS pinned-base\n"
 
+_BY_DIGEST = f"{BASE_REPOSITORY}@{_PIN}"
 
-class Fixture(unittest.TestCase):
-    def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.tmp = Path(tmp.name)
-        self.dockerfile = self.tmp / "Dockerfile"
-        self.dockerfile.write_text(_DOCKERFILE, encoding="utf-8")
+_SERVED = subject.Inspection(0, _PIN, "")
+# Every way of not being served, and what the log says about each.
+_NOT_SERVED = {
+    "another digest": (subject.Inspection(0, _OTHER, ""), [_OTHER, _PIN]),
+    "no digest": (subject.Inspection(0, "", ""), ["'nothing'"]),
+    "absent": (subject.Inspection(1, "", "ERROR: not found\n"), ["exited 1", "ERROR: not found"]),
+    # A killed process leaves no stderr, so the line itself has to name the cause.
+    "timed out": (subject.Inspection(None, "", ""), ["timed out"]),
+}
+
+# One valid invocation of each command.
+_EVERY_COMMAND = (
+    ("probe", "--base-edited", "false"),
+    ("check", "--probed", "published"),
+    ("verify", "--tag", "latest"),
+)
+
+
+class Ran:
+    """One run of `main`, answered by `answers` in turn and then by the last of them. An exception
+    among them is raised, as an inspector that cannot run would."""
+
+    def __init__(
+        self,
+        *argv: str,
+        answers: list[subject.Inspection | Exception],
+        dockerfile: str = _DOCKERFILE,
+    ):
         self.asked: list[str] = []
+        self.slept: list[float] = []
+        remaining: Iterator[subject.Inspection | Exception] = iter(answers)
+        last = answers[-1]
 
-    def run_main(self, answer: subject.Inspection, *argv: str) -> tuple[int, str]:
         def inspector(ref: str) -> subject.Inspection:
             self.asked.append(ref)
+            answer = next(remaining, last)
+            if isinstance(answer, Exception):
+                raise answer
             return answer
 
-        out = StringIO()
-        with mock.patch("sys.stdout", out):
-            code = subject.main([*argv, "--dockerfile", str(self.dockerfile)], inspector)
-        return code, out.getvalue()
+        with tempfile.TemporaryDirectory() as tmp:
+            pin_file, output = Path(tmp) / "Dockerfile", Path(tmp) / "output"
+            pin_file.write_text(dockerfile, encoding="utf-8")
+            output.touch()
+            with (
+                mock.patch("sys.stdout", StringIO()) as out,
+                mock.patch.dict(os.environ, {"GITHUB_OUTPUT": str(output)}),
+            ):
+                self.code = subject.main(
+                    [*argv], dockerfile=pin_file, inspector=inspector, sleep=self.slept.append
+                )
+            self.outputs = read_outputs(output)
+        self.log = out.getvalue()
+        self.errors = [line for line in self.log.splitlines() if line.startswith("::error")]
 
 
-class MainTest(Fixture):
-    def test_the_pinned_digest_served_is_zero(self):
-        code, out = self.run_main(subject.Inspection(0, _PIN, ""))
-        self.assertEqual(code, 0)
-        self.assertEqual(self.asked, [f"{BASE_REPOSITORY}@{_PIN}"])
-        self.assertIn("is served", out)
+class _CommandCase(unittest.TestCase):
+    def assert_failed_as_an_error(self, ran: Ran, asked: list[str] | None = None):
+        self.assertEqual(ran.code, 1)
+        self.assertEqual(len(ran.errors), 1, ran.log)
+        self.assertIn("base_image_served.py failed", ran.errors[0])
+        self.assertEqual(ran.outputs, {})
+        self.assertEqual(ran.asked, asked or [])
 
-    def test_a_tag_is_asked_about_by_name_and_must_resolve_to_the_pin(self):
-        code, _ = self.run_main(subject.Inspection(0, _PIN, ""), ":latest")
-        self.assertEqual(code, 0)
-        self.assertEqual(self.asked, [f"{BASE_REPOSITORY}:latest"])
 
-    def test_a_tag_left_on_another_digest_is_not_served(self):
-        code, out = self.run_main(subject.Inspection(0, _OTHER, ""), ":latest")
-        self.assertEqual(code, subject.NOT_SERVED)
-        self.assertIn(_OTHER, out)
-        self.assertIn(_PIN, out)
+class EveryCommandTest(_CommandCase):
+    def test_an_unreadable_pin_fails_every_command_without_asking(self):
+        for argv in _EVERY_COMMAND:
+            with self.subTest(argv=argv):
+                ran = Ran(*argv, answers=[_SERVED], dockerfile="FROM debian\n")
+                self.assert_failed_as_an_error(ran)
+                self.assertEqual(ran.slept, [])
 
-    def test_a_failed_inspect_is_not_served_and_keeps_its_stderr(self):
-        code, out = self.run_main(subject.Inspection(1, "", "ERROR: not found\n"))
-        self.assertEqual(code, subject.NOT_SERVED)
-        self.assertIn("exited 1", out)
-        self.assertIn("ERROR: not found", out)
+    def test_a_registry_that_cannot_be_asked_is_an_error(self):
+        """A runner without `docker` says nothing about the pin."""
+        for argv in _EVERY_COMMAND:
+            with self.subTest(argv=argv):
+                ran = Ran(*argv, answers=[FileNotFoundError("docker")])
+                self.assert_failed_as_an_error(ran, asked=[_BY_DIGEST])
+                self.assertEqual(ran.slept, [])
 
-    def test_a_timed_out_inspect_says_so(self):
-        """A killed process leaves no stderr, so the line itself has to name the cause."""
-        code, out = self.run_main(subject.Inspection(None, "", ""))
-        self.assertEqual(code, subject.NOT_SERVED)
-        self.assertIn("timed out", out)
 
-    def test_an_unreadable_pin_is_an_error_rather_than_an_answer(self):
-        self.dockerfile.write_text("FROM debian\n", encoding="utf-8")
-        with self.assertRaises(ValueError):
-            self.run_main(subject.Inspection(0, _PIN, ""))
-        self.assertEqual(self.asked, [])
+class ProbeTest(_CommandCase):
+    def test_a_served_pin_is_published(self):
+        ran = Ran("probe", "--base-edited", "false", answers=[_SERVED])
+        self.assertEqual((ran.code, ran.outputs), (0, {"pin": "published"}))
+        self.assertEqual(ran.asked, [_BY_DIGEST])
+        self.assertIn("is served", ran.log)
 
-    def test_a_tag_must_start_with_a_colon(self):
-        with self.assertRaises(SystemExit) as raised, mock.patch("sys.stderr", StringIO()):
-            self.run_main(subject.Inspection(0, _PIN, ""), "latest")
-        self.assertEqual(raised.exception.code, 2)
-        self.assertEqual(self.asked, [])
+    def test_every_way_of_not_being_served_is_unpublished_and_logged(self):
+        for name, (answer, logged) in _NOT_SERVED.items():
+            with self.subTest(name):
+                ran = Ran("probe", "--base-edited", "false", answers=[answer])
+                self.assertEqual((ran.code, ran.outputs), (0, {"pin": "unpublished"}))
+                self.assertEqual(ran.errors, [])
+                for text in logged:
+                    self.assertIn(text, ran.log)
+
+    def test_a_base_edit_is_not_asked_about(self):
+        ran = Ran("probe", "--base-edited", "true", answers=[_SERVED])
+        self.assertEqual((ran.code, ran.outputs), (0, {"pin": "edited"}))
+        self.assertEqual(ran.asked, [])
+
+    def test_any_other_classification_is_an_error(self):
+        for value in ("", "True", "1"):
+            with self.subTest(base_edited=value):
+                self.assert_failed_as_an_error(
+                    Ran("probe", "--base-edited", value, answers=[_SERVED])
+                )
+
+
+class CheckTest(_CommandCase):
+    def test_a_served_pin_passes_whatever_the_probe_said(self):
+        for probed in ("published", "unpublished"):
+            with self.subTest(probed=probed):
+                ran = Ran("check", "--probed", probed, answers=[_SERVED])
+                self.assertEqual((ran.code, ran.errors), (0, []))
+                self.assertEqual(ran.asked, [_BY_DIGEST])
+
+    def test_every_way_of_not_being_served_fails_saying_what_to_do(self):
+        for name, (answer, _) in _NOT_SERVED.items():
+            with self.subTest(name):
+                ran = Ran("check", "--probed", "published", answers=[answer])
+                self.assertEqual(ran.code, 1)
+                self.assertEqual(len(ran.errors), 1, ran.log)
+                self.assertIn("title=Base image pin not published", ran.errors[0])
+                self.assertIn("re-run this check", ran.errors[0])
+
+    def test_a_base_edit_passes_without_asking(self):
+        ran = Ran("check", "--probed", "edited", answers=[_NOT_SERVED["absent"][0]])
+        self.assertEqual((ran.code, ran.asked), (0, []))
+
+    def test_any_other_state_is_an_error(self):
+        for value in ("", "Published", "unknown"):
+            with self.subTest(probed=value):
+                self.assert_failed_as_an_error(Ran("check", "--probed", value, answers=[_SERVED]))
+
+
+class VerifyTest(_CommandCase):
+    _ARGV = ("verify", "--tag", "latest", "--tag", "sha-abc")
+    _REFS = (_BY_DIGEST, f"{BASE_REPOSITORY}:latest", f"{BASE_REPOSITORY}:sha-abc")
+
+    def test_the_digest_and_every_tag_are_asked_about_once_when_served(self):
+        ran = Ran(*self._ARGV, answers=[_SERVED])
+        self.assertEqual((ran.code, ran.errors, ran.slept), (0, [], []))
+        self.assertEqual(ran.asked, [*self._REFS])
+
+    def test_a_late_answer_is_retried_after_a_growing_wait(self):
+        late = _NOT_SERVED["another digest"][0]
+        ran = Ran(*self._ARGV, answers=[_SERVED, late, late, _SERVED])
+        self.assertEqual((ran.code, ran.errors), (0, []))
+        self.assertEqual(ran.asked, [self._REFS[0], *[self._REFS[1]] * 3, self._REFS[2]])
+        self.assertEqual(ran.slept, [5, 10])
+
+    def test_a_tag_left_behind_fails_naming_it_and_stops(self):
+        ran = Ran(*self._ARGV, answers=[_SERVED, _NOT_SERVED["another digest"][0]])
+        self.assertEqual(ran.code, 1)
+        self.assertEqual(len(ran.errors), 1, ran.log)
+        self.assertIn("tag :latest is not served", ran.errors[0])
+        self.assertIn("after 3 attempts", ran.errors[0])
+        self.assertEqual(ran.asked, [self._REFS[0], *[self._REFS[1]] * 3])
+
+    def test_a_digest_not_served_fails(self):
+        ran = Ran(*self._ARGV, answers=[_NOT_SERVED["absent"][0]])
+        self.assertEqual(ran.code, 1)
+        self.assertEqual(ran.asked, [_BY_DIGEST] * 3)
 
 
 class InspectTest(unittest.TestCase):
@@ -89,13 +196,11 @@ class InspectTest(unittest.TestCase):
 
     def run_inspect(self, body: str) -> tuple[subject.Inspection, list[str]]:
         with tempfile.TemporaryDirectory() as tmp:
-            stub = Path(tmp) / "docker"
             log = Path(tmp) / "argv"
-            stub.write_text(f'#!/bin/bash\necho "$*" > "{log}"\n{body}\n', encoding="utf-8")
-            stub.chmod(stub.stat().st_mode | stat.S_IXUSR)
+            install_stub(Path(tmp), "docker", f'#!/bin/bash\necho "$*" > "{log}"\n{body}\n')
             path = f"{tmp}{os.pathsep}{os.environ.get('PATH', '/usr/bin:/bin')}"
             with mock.patch.dict(os.environ, {"PATH": path}):
-                result = subject.inspect(f"{BASE_REPOSITORY}@{_PIN}")
+                result = subject.inspect(_BY_DIGEST)
             return result, log.read_text(encoding="utf-8").split() if log.exists() else []
 
     def test_it_asks_imagetools_for_the_manifest_digest(self):
@@ -109,7 +214,7 @@ class InspectTest(unittest.TestCase):
                 "inspect",
                 "--format",
                 "{{.Manifest.Digest}}",
-                f"{BASE_REPOSITORY}@{_PIN}",
+                _BY_DIGEST,
             ],
         )
 

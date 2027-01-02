@@ -84,9 +84,15 @@ BASE = (
 # the consumer build on `changed`, so a path setting `base` alone would load an image nothing then
 # builds against. Including BASE is also what gates an automerged bump on a real consumer build,
 # which is what the publish job requires.
+#
+# The smoke tests are here for SETS_MODULE's reason: they are what the build is checked with, and
+# nothing else runs them against an image. That covers only the consumer's. The base image's runs
+# when a `BASE` path changes or the pin is not served, and being in `BASE` would make an edit to it
+# a publish.
 CHANGED = (
     r"^\.devcontainer/",
     r"^\.github/workflows/devcontainer\.yml$",
+    r"^meta/scripts/devcontainer_smoke/",
     *BASE,
 )
 

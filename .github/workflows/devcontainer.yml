@@ -23,6 +23,12 @@ permissions:
   contents: read
   packages: write # push/pull the devcontainer build-cache image on GHCR
 
+env:
+  # Where the built devcontainer is cached. Lowercase, because GHCR rejects anything else and
+  # `github.repository` carries the org's casing. The base image's own repository is declared on the
+  # `oci_push` target in meta/devcontainer_base/BUILD.bazel.
+  DEVCONTAINER_CACHE_IMAGE: ghcr.io/syndic/unnatural_designs-devcontainer
+
 jobs:
   # Split out so the base-image matrix and the publish job can gate on the same classification
   # without each re-running the diff. `build-and-smoke-test` keeps its name and reports on every
@@ -41,54 +47,30 @@ jobs:
           # Need history back to the PR base / previous push so we can diff for changed paths.
           fetch-depth: 0
 
-      # Pick the base to diff against (the classifier handles the diff, the zero-SHA
-      # branch-creation case, and emitting `changed`). PRs diff the base branch tip;
-      # pushes diff the previous tip. A manual run is a republish, so it takes the base path.
-      - id: classify
-        run: |
-          set -euo pipefail
-          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-            echo "base=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
-            base="${{ github.event.pull_request.base.sha }}"
-          else
-            base="${{ github.event.before }}"
-          fi
-          # Which paths feed which set — and why MODULE.bazel and .bazelversion are in the
-          # base-image set, and what including them costs — is defined once in
-          # meta/scripts/path_classification/path_classification_pattern_sets.py. `base` is a subset
-          # of `changed` by construction there, which is what the BASE_IMAGE override below depends
-          # on.
-          python3 -m meta.scripts.path_classification.classify_changed_paths \
-            --base "$base" \
-            --emit changed \
-            --emit base
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: .python-version
 
-      # `published`, `unpublished`, or `edited` when this change moves the pin, whose image
-      # `publish` pushes on merge. Anything short of GHCR resolving the exact digest is
-      # `unpublished`, which the jobs below answer with a base build rather than a pass; see
-      # README.md "What makes a check binding". An error in the helper, as opposed to its
-      # not-served answer (3), fails the job rather than picking a state.
+      # Which paths feed which set, and what including them costs, is defined once in
+      # meta/scripts/path_classification/path_classification_pattern_sets.py. `base` is a subset of
+      # `changed` by construction there, which is what the BASE_IMAGE override below depends on.
+      # What each event is diffed against is the classifier's. A manual run is a republish, so it
+      # counts as changing everything and takes the base path.
+      - id: classify
+        run: >-
+          python3 -m meta.scripts.path_classification.classify_changed_paths
+          --base-from-event
+          --emit changed
+          --emit base
+
+      # base_image_served.py defines the states. The jobs below answer `unpublished` with a base
+      # build rather than a pass; see README.md "What makes a check binding".
       - id: pin
         env:
           BASE_EDITED: ${{ steps.classify.outputs.base }}
-        run: |
-          set -euo pipefail
-          case "$BASE_EDITED" in
-            true) echo "pin=edited" >> "$GITHUB_OUTPUT"; exit 0 ;;
-            false) ;;
-            *) echo "::error::unexpected base classification '${BASE_EDITED}'"; exit 1 ;;
-          esac
-          rc=0
-          python3 -m meta.scripts.derived_files.base_image_served || rc=$?
-          case "$rc" in
-            0) echo "pin=published" >> "$GITHUB_OUTPUT" ;;
-            3) echo "pin=unpublished" >> "$GITHUB_OUTPUT" ;;
-            *) exit "$rc" ;;
-          esac
+        run: >-
+          python3 -m meta.scripts.derived_files.base_image_served probe
+          --base-edited "$BASE_EDITED"
 
   # ── Shared base image ───────────────────────────────────────────────────────────────
   # meta/devcontainer_base/ is published for other Syndic repos to FROM. Bazel assembles it and
@@ -118,6 +100,9 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: .python-version
 
       - uses: ./.github/actions/setup-bazel-remote
         with:
@@ -135,28 +120,7 @@ jobs:
         run: bazel run --config=ci --config=${{ matrix.platform }} //meta/devcontainer_base:load
 
       - name: Smoke test the base image
-        run: |
-          set -euo pipefail
-          docker run --rm devcontainer-base:ci bash -c '
-            set -euo pipefail
-            command -v devcontainer-plumbing >/dev/null
-            test -x "$(command -v devcontainer-plumbing)"
-            # The dispatcher is installed on PATH but its library is not beside it, so this
-            # also proves the absolute fallback path resolves in the image layout.
-            test -r /usr/local/share/devcontainer-plumbing/host-state-bridge.sh
-
-            # A bad verb must be a usage error, not a silent no-op or a partial apply.
-            rc=0
-            out="$(devcontainer-plumbing bogus-verb 2>&1)" || rc=$?
-            test "$rc" -eq 2
-            case "$out" in usage:*) ;; *) echo "unexpected: $out" >&2; exit 1 ;; esac
-
-            # Same for no verb at all.
-            rc=0
-            devcontainer-plumbing >/dev/null 2>&1 || rc=$?
-            test "$rc" -eq 2
-            echo "base image smoke test OK"
-          '
+        run: python3 -m meta.scripts.devcontainer_smoke.smoke_test_base_image devcontainer-base:ci
 
   # Fan-in so branch protection has one stable name to require instead of one per matrix row —
   # same pattern as ci.yml's `build-and-test-all`. Adding an architecture then needs no branch
@@ -178,19 +142,10 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     steps:
+      - name: Verify the classification ran
+        run: test "${{ needs.changes.result }}" = success
       - name: Verify every base-image row passed
-        run: |
-          set -euo pipefail
-          classification="${{ needs.changes.result }}"
-          result="${{ needs.base-image.result }}"
-          echo "changes result: $classification"
-          echo "base-image result: $result"
-          # No `case`: the gate is only ever allowed to have succeeded.
-          [ "$classification" = success ] || exit 1
-          case "$result" in
-            success | skipped) ;;
-            *) exit 1 ;;
-          esac
+        run: grep -qx -e success -e skipped <<< "${{ needs.base-image.result }}"
 
   # `!cancelled()` rather than the bare default: a failed `changes` would otherwise skip this job
   # outright, and branch protection counts a skipped required check as passed. Why this and not
@@ -205,11 +160,7 @@ jobs:
       # classification failed — which is indistinguishable from it having matched nothing, and
       # would leave this job echoing "no devcontainer changes" and reporting green.
       - name: Verify the classification ran
-        run: |
-          set -euo pipefail
-          result="${{ needs.changes.result }}"
-          echo "changes result: $result"
-          [ "$result" = success ] || exit 1
+        run: test "${{ needs.changes.result }}" = success
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -222,7 +173,7 @@ jobs:
       # `language: unsupported` hook running inside the container could not invoke it.
       #
       # `upgrade --dry-run` prints the lockfile it *would* write to stdout instead of writing it,
-      # byte-for-byte including the trailing newline, so a plain diff is the whole check. Runs
+      # byte-for-byte including the trailing newline, so a plain diff is the whole comparison. Runs
       # unconditionally (it is seconds, and a hand-edited lock is worth catching on any PR) and
       # before the build, so a drifted lock fails fast rather than after a five-minute build.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -230,30 +181,25 @@ jobs:
           # renovate: datasource=node-version depName=node
           node-version: "26.15.1"
 
-      - name: Check the feature lock is in sync
+      - name: Install the devcontainer CLI
         env:
           # renovate: datasource=npm depName=@devcontainers/cli
           DEVCONTAINER_CLI_VERSION: "0.93.0"
-        run: |
-          set -euo pipefail
-          npm install -g --ignore-scripts "@devcontainers/cli@${DEVCONTAINER_CLI_VERSION}"
-          devcontainer upgrade --workspace-folder . --dry-run > /tmp/expected-lock.json
-          if ! diff -u .devcontainer/devcontainer-lock.json /tmp/expected-lock.json; then
-            MSG="Feature lock is out of sync with the references in devcontainer.json."
-            MSG="${MSG} Run 'devcontainer upgrade --workspace-folder .' and commit the result."
-            echo "::error file=.devcontainer/devcontainer-lock.json::${MSG}"
-            exit 1
-          fi
-          echo "Feature lock matches the references in devcontainer.json."
+        run: npm install -g --ignore-scripts "@devcontainers/cli@${DEVCONTAINER_CLI_VERSION}"
 
-      # Cache the built image in GHCR so the expensive feature layers (Go tools ~90s, etc.)
-      # are reused across runs instead of rebuilt cold every time. The ref must be lowercase
-      # (GHCR rejects uppercase), and ${{ github.repository }} carries the org's casing.
-      # Only the consumer build needs a ref computed here; the base image's own repository is
-      # declared on the `oci_push` target in meta/devcontainer_base/BUILD.bazel.
-      - id: img
-        if: needs.changes.outputs.changed == 'true' || needs.changes.outputs.pin == 'unpublished'
-        run: echo "ref=ghcr.io/$(echo '${{ github.repository }}' | tr '[:upper:]' '[:lower:]')-devcontainer" >> "$GITHUB_OUTPUT"
+      - name: Write the feature lock the references resolve to
+        run: devcontainer upgrade --workspace-folder . --dry-run > "$RUNNER_TEMP/expected-lock.json"
+
+      - name: Check the feature lock is in sync
+        id: lock
+        run: diff -u .devcontainer/devcontainer-lock.json "$RUNNER_TEMP/expected-lock.json"
+
+      - name: Say how to fix the feature lock
+        if: failure() && steps.lock.outcome == 'failure'
+        run: >-
+          echo "::error file=.devcontainer/devcontainer-lock.json::Feature lock is out of sync with
+          the references in devcontainer.json. Run 'devcontainer upgrade --workspace-folder .' and
+          commit the result."
 
       # Auth for the GHCR cache. Skipped on fork PRs — their read-only token can't reach the
       # package, so they fall back to a cold build. Needs the packages: write permission above.
@@ -278,20 +224,21 @@ jobs:
       # `--config=linux_x86_64` rather than letting `oci_load`'s select() fall out of host
       # detection, for the same reason the base-image matrix passes it: the architecture the
       # consumer is built on stays explicit. This runner is amd64.
-      #
-      # The `.bazelrc.user` removal is not tidiness: setup-bazel-remote writes the BuildBuddy
-      # key into it, in the workspace devcontainers/ci bind-mounts into the container a few
-      # steps below. Nothing here reads it again.
       - if: needs.changes.outputs.pin != 'published'
         name: Load the shared base image into Docker
-        run: |
-          bazel run --config=ci --config=linux_x86_64 //meta/devcontainer_base:load
-          rm -f .bazelrc.user
+        run: bazel run --config=ci --config=linux_x86_64 //meta/devcontainer_base:load
+
+      # Not tidiness: setup-bazel-remote writes the BuildBuddy key into this file, in the workspace
+      # devcontainers/ci bind-mounts into the container below. Nothing here reads it again.
+      - name: Remove the BuildBuddy key from the workspace
+        run: rm -f .bazelrc.user
 
       # devcontainers/ci builds with the full feature set (so feature bumps are exercised,
-      # not just the Dockerfile) and runs the smoke command inside the resulting container.
-      # cacheFrom reuses the previously-built layers; push: filter seeds the cache on pushes
-      # to main only (PRs build against the cache but don't publish). A main push built against
+      # not just the Dockerfile) and runs the smoke test inside the resulting container, on that
+      # container's own Python. The built image is cached in GHCR so the expensive feature layers
+      # (Go tools ~90s, etc.) are reused across runs instead of rebuilt cold every time: cacheFrom
+      # reuses the previously-built layers; push: filter seeds the cache on pushes to main only (PRs
+      # build against the cache but don't publish). A main push built against
       # `devcontainer-base:ci` seeds a cache the next pinned builds miss; see "Consuming the
       # image" in meta/devcontainer_base/README.md.
       - name: Build the devcontainer and smoke test it
@@ -304,102 +251,10 @@ jobs:
           # reference.
           DEVCONTAINER_BASE_IMAGE: ${{ needs.changes.outputs.pin == 'published' && 'pinned-base' || 'devcontainer-base:ci' }}
         with:
-          imageName: ${{ steps.img.outputs.ref }}
-          cacheFrom: ${{ steps.img.outputs.ref }}
+          imageName: ${{ env.DEVCONTAINER_CACHE_IMAGE }}
+          cacheFrom: ${{ env.DEVCONTAINER_CACHE_IMAGE }}
           push: filter
-          # `bazel --version` exercises the full Bazelisk chain: download from the URL
-          # baked into BAZELISK_VERSION, then bootstrap Bazel per .bazelversion.
-          # `go version` confirms the `go` feature landed the toolchain on PATH;
-          # `python3 --version` confirms the Dockerfile's uv-installed interpreter did.
-          # The agent-tool block is annotated inline; everything after it pins the
-          # host-plumbing mechanism — see meta/devcontainer_base/README.md.
-          runCmd: |
-            set -euo pipefail
-            bazel --version
-            go version
-            python3 --version
-
-            # Docker pulls uv by digest, so a bump that moved only the tag would leave the old uv
-            # running under the new version's name; the installed version must match the tag.
-            want="$(sed -n 's|^COPY --from=ghcr.io/astral-sh/uv:\([^@ ]*\)@.*|\1|p' \
-              .devcontainer/Dockerfile)"
-            have="$(uv --version | cut -d' ' -f2)"
-            if [ -z "${want}" ] || [ "${have}" != "${want}" ]; then
-              echo "uv is '${have}' but the Dockerfile pins '${want}'" >&2
-              exit 1
-            fi
-
-            # Agent tools no gate runs. A failed install already fails the build; these catch
-            # one that installs but won't run for remoteUser (wrong-arch asset, unreachable
-            # interpreter) or isn't on PATH. jq has no pin of ours: common-utils provides it.
-            actionlint --version
-            yq --version
-            cosmic-ray --version
-            check-jsonschema --version
-            gremlins --version
-            jq --version
-
-            # gh runs on the host, so the image must not carry it: .claude/CLAUDE.md "Run all
-            # tooling in the devcontainer". `! command -v` would not trip `set -e`.
-            if command -v gh >/dev/null; then
-              echo "gh is on PATH in the image; it belongs on the host" >&2
-              exit 1
-            fi
-
-            # The plumbing arrived via the base image, at the paths the hooks call it by.
-            # Nothing in this repo installs either file, so these fail if the FROM regressed
-            # to a plain Debian base.
-            test -x /usr/local/bin/devcontainer-plumbing
-            test -r /usr/local/share/devcontainer-plumbing/host-state-bridge.sh
-
-            # Only initialize.sh writes these, and only on the host, so they pin the fact
-            # that devcontainers/ci runs initializeCommand (plain `devcontainer build`
-            # doesn't).
-            test -L .devcontainer/.host-git-common
-            test -s .devcontainer/.git-plumbing/host-git-common-path
-
-            # Both container hooks reached the shared plumbing. Most of the postStart bridge
-            # is environment-dependent here (the agent socket is a placeholder regular file,
-            # allowed_signers is empty), so the stamps — plus the ~/.ssh mode below — are
-            # what's assertable.
-            test -f /run/devcontainer-plumbing/post-create.stamp
-            test -f /run/devcontainer-plumbing/post-start.stamp
-
-            # `--file` skips repo discovery, which would trip git's dubious-ownership
-            # check (runner uid != container uid).
-            test "$(git config --file .git/config --get core.checkstat)" = "minimal"
-            test "$(git config --file .git/config --get core.trustctime)" = "false"
-            test "$(git config --file .git/config --get gc.worktreePruneExpire)" = "never"
-
-            # Timezone came from the host snapshot, and applied idempotently: postCreate
-            # and postStart both ran, so an appending /etc/environment write reads as 2.
-            tz="$(cat .devcontainer/.git-plumbing/host-timezone)"
-            test -n "$tz"
-            test "$(cat /etc/timezone)" = "$tz"
-            [[ "$(readlink /etc/localtime)" == *"zoneinfo/${tz}" ]]
-            test "$(grep -c '^TZ=' /etc/environment)" = "1"
-
-            # CI is a full clone, so the bridge must no-op: the workspace mount already
-            # provides .git, and an unguarded `ln -sfn` would nest a stray link inside it.
-            test -d .git && test ! -L .git
-            test ! -e .git/host-git-common
-
-            # The two ssh trust binds resolved. A dangling symlink would have failed the
-            # `up` already, but assert explicitly so it's clear CI is what exercises the
-            # empty-allowed-signers fallback — the runner has no signers file of its own.
-            test -e "$HOME/.ssh/known_hosts"
-            test -e "$HOME/.ssh/allowed_signers"
-            test ! -s "$HOME/.ssh/allowed_signers"
-
-            # Pin the mount flags, which is what makes host write-back work at all.
-            test -w "$HOME/.ssh/known_hosts"
-            test ! -w "$HOME/.ssh/allowed_signers"
-
-            # The one step of the postStart signing bridge whose effect is visible here:
-            # Docker creates that mount parent root-owned 0755 and ssh then ignores the
-            # whole directory. Nothing in this repo does it, so it also proves the bridge
-            # arrived from the image.
-            test "$(stat -c '%a %u' "$HOME/.ssh")" = "700 $(id -u)"
+          runCmd: python3 -m meta.scripts.devcontainer_smoke.smoke_test_devcontainer
 
       - if: needs.changes.outputs.changed != 'true' && needs.changes.outputs.pin == 'published'
         run: echo "No devcontainer changes in this PR; skipping build."
@@ -412,38 +267,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: .python-version
+      # Asks the registry again rather than trusting `changes`; why is base_image_served.py's
+      # docstring.
       - name: Check the pinned base image is published
         env:
           PIN: ${{ needs.changes.outputs.pin }}
-        run: |
-          set -euo pipefail
-          case "$PIN" in
-            edited)
-              echo "This run builds the pinned image from the tree; publish pushes it on main."
-              exit 0
-              ;;
-            published | unpublished) ;;
-            *) echo "::error::unexpected pin state '${PIN}'"; exit 1 ;;
-          esac
-          # Asked again rather than read from `changes`: re-running only this failed job reuses
-          # that job's answer, so a publish that has since landed would stay red.
-          rc=0
-          python3 -m meta.scripts.derived_files.base_image_served || rc=$?
-          case "$rc" in
-            0) echo "GHCR serves the base image this tree pins." ;;
-            3)
-              msg="GHCR does not serve the base image this tree pins; the output above logs the"
-              msg="${msg} digest and the registry's response. If the publish for the merge that"
-              msg="${msg} moved the pin is still running, re-run this check once it finishes."
-              msg="${msg} Otherwise republish: run the Devcontainer workflow on main."
-              echo "::error title=Base image pin not published::${msg}"
-              exit 1
-              ;;
-            *)
-              echo "::error::base_image_served.py failed (exit ${rc}); see its output above."
-              exit 1
-              ;;
-          esac
+        run: python3 -m meta.scripts.derived_files.base_image_served check --probed "$PIN"
 
   # Publish LAST — `needs` both smoke jobs, so a base that failed on either architecture, or
   # that broke this repo's own devcontainer build, never reaches the registry.
@@ -471,6 +303,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: .python-version
 
       - uses: ./.github/actions/setup-bazel-remote
         with:
@@ -484,44 +319,15 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Push the shared base image
-        run: |
-          set -euo pipefail
-          bazel run --config=ci //meta/devcontainer_base:push -- \
-            --tag latest --tag "sha-${GITHUB_SHA}"
+        run: >-
+          bazel run --config=ci //meta/devcontainer_base:push --
+          --tag latest --tag "sha-${GITHUB_SHA}"
 
       # The one loose end neither the pre-commit hook nor renovate-derived-files.yml can see:
       # both run before the merge, and this is the step that can fail after it. `crane push`
       # then one `crane tag` per tag is not atomic, so a failure part-way leaves a tag behind
       # the pin — silent until a consumer reading the tag rebuilds.
-      #
-      # Retried because GHCR does not document tag resolution as read-your-writes and this runs
-      # seconds after `crane tag`. A transient miss would turn main red for exactly the reason
-      # the step exists to rule out, and tell the reader to re-run a job that was fine.
       - name: Verify the registry serves what main pins
-        run: |
-          set -euo pipefail
-          attempts=3
-
-          # The digest is what a consumer's FROM resolves; the tags are what Renovate and any
-          # non-deriving consumer read, and they are the half `crane tag` can leave behind.
-          # An empty tag argument asks about the pinned digest itself.
-          for tag in "" ":latest" ":sha-${GITHUB_SHA}"; do
-            for attempt in $(seq "$attempts"); do
-              rc=0
-              python3 -m meta.scripts.derived_files.base_image_served ${tag:+"$tag"} || rc=$?
-              # Only a not-served answer (3) is worth retrying; 0 is done, anything else is an
-              # error in the helper. `||` rather than `&&`: a failing `&&` guard trips set -e.
-              [ "$rc" -eq 3 ] || break
-              [ "$attempt" -eq "$attempts" ] || sleep $((attempt * 5))
-            done
-            if [ "$rc" -ne 0 ] && [ "$rc" -ne 3 ]; then
-              echo "::error::base_image_served.py failed (exit ${rc}); see its output above."
-              exit 1
-            fi
-            if [ "$rc" -ne 0 ]; then
-              echo "::error::The base image${tag:+ tag $tag} is not served as main pins it" \
-                   "after ${attempts} attempts. Re-run this job — crane tags non-atomically."
-              exit 1
-            fi
-          done
-          echo "The pinned base image is published and both tags point at it."
+        run: >-
+          python3 -m meta.scripts.derived_files.base_image_served verify
+          --tag latest --tag "sha-${GITHUB_SHA}"

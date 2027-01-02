@@ -196,6 +196,14 @@ class TestDevcontainerSets(unittest.TestCase):
     def test_own_workflow_rebuilds(self):
         self.assertEqual(fires(".github/workflows/devcontainer.yml"), {"changed"})
 
+    def test_the_smoke_tests_rebuild(self):
+        # Otherwise an edit to one merges without having run against an image.
+        for name in ("smoke_test_devcontainer.py", "smoke_test_base_image.py"):
+            with self.subTest(name=name):
+                path = f"meta/scripts/devcontainer_smoke/{name}"
+                self.assertEqual(fires(path), {"changed"})
+                self.assertTrue((RUNFILES_ROOT / path).is_file(), f"{path} does not exist")
+
     def test_the_base_gate_cannot_be_classified_away(self):
         # The bypass the membership closes: edit the image's own sources and drop their pattern in
         # the same commit. Without the module in `base`, the publish gate and the base-image smoke
@@ -290,6 +298,7 @@ _SAMPLE_PATHS = (
     ".devcontainer/devcontainer.json",
     ".devcontainer/Dockerfile",
     ".github/workflows/devcontainer.yml",
+    "meta/scripts/devcontainer_smoke/smoke_test_devcontainer.py",
     ".github/workflows/ci.yml",
     ".github/actions/commit-file-via-app/action.yml",
     ".github/workflows/commit-file-via-app-selftest.yml",

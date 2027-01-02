@@ -11,6 +11,7 @@ modules' rationale; what every package shares is below.
 | [`enforcement/`](enforcement/README.md)         | What `main` requires, and the guards holding workflows and the live repository to it                |
 | [`scan_completeness/`](scan_completeness/README.md) | Reports that fail when a scanner or `bazel coverage` read less than the tree holds             |
 | [`derived_files/`](derived_files/README.md)     | Regenerating files derived from others: Go module lists, the devcontainer base-image pin            |
+| [`devcontainer_smoke/`](devcontainer_smoke/README.md) | The smoke tests `devcontainer.yml` runs on the images it builds                               |
 | [`renovate/`](renovate/README.md)               | Requesting a Renovate run, and guards on `renovate.json`                                            |
 | [`releases/`](releases/README.md)               | The ware registry, the checks holding the tree to it, and the minimum bump                          |
 | `smoke_py/`                                     | A transient `py_test` proving the Python plumbing chain (below)                                     |

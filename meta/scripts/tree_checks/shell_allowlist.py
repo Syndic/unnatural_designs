@@ -24,9 +24,6 @@ PERMANENT: Final = {
     ".devcontainer/initialize.sh": {
         "shell script": "runs on the host, where Python isn't a requirement",
     },
-    ".devcontainer/test_devcontainer_config.py": {
-        "run_smoke_block": _TESTS_A_STEP,
-    },
     ".devcontainer/test_initialize.py": {
         "_sh": _TESTS_A_SCRIPT,
         "TestSourcingIsInert.test_sourcing_produces_no_output_and_no_error": _TESTS_A_SCRIPT,
@@ -99,20 +96,6 @@ PENDING: Final = {
         "selftest / Assert a signed commit landed with the expected content": "#470",
         "selftest / Assert the no-diff run was a no-op": "#470",
         "selftest / Assert only the changed path was committed": "#470",
-    },
-    ".github/workflows/devcontainer.yml": {
-        "changes / classify": "#469",
-        "changes / pin": "#469",
-        "base-image / Smoke test the base image": "#469",
-        "base-image-all / Verify every base-image row passed": "#469",
-        "build-and-smoke-test / Verify the classification ran": "#469",
-        "build-and-smoke-test / Check the feature lock is in sync": "#469",
-        "build-and-smoke-test / img": "#469",
-        "build-and-smoke-test / Load the shared base image into Docker": "#469",
-        "build-and-smoke-test / Build the devcontainer and smoke test it": "#469",
-        "pin-published / Check the pinned base image is published": "#469",
-        "publish / Push the shared base image": "#469",
-        "publish / Verify the registry serves what main pins": "#469",
     },
     ".github/workflows/renovate-run-after-automerge.yml": {
         "request-run / Locate and fetch the Dependency Dashboard": "#471",
