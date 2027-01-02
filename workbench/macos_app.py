@@ -3,6 +3,7 @@
 README.md says why they have to be bundles. Runs on the macOS host.
 """
 
+import argparse
 import plistlib
 import subprocess
 from pathlib import Path
@@ -29,3 +30,12 @@ def build_app(outdir: Path, name: str, usage_key: str, usage_text: str, source: 
     subprocess.run(["swiftc", "-O", source, "-o", executable], check=True)  # noqa: S603, S607
     subprocess.run(["codesign", "--force", "-s", "-", app], check=True)  # noqa: S603, S607
     print(app, flush=True)
+
+
+def main(sources: dict[str, Path], usage_key: str, usage_text: str) -> None:
+    """Build one bundle per `{name: source}` into the `<outdir>` the command line names."""
+    parser = argparse.ArgumentParser()
+    parser.add_argument("outdir", type=Path)
+    outdir = parser.parse_args().outdir
+    for name, source in sources.items():
+        build_app(outdir, name, usage_key, usage_text, source)

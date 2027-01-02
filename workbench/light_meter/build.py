@@ -4,18 +4,13 @@ Runs on the macOS host, from the repository root:
   python3 -m workbench.light_meter.build <outdir>
 """
 
-import argparse
 from pathlib import Path
 
-from workbench.macos_app import build_app
+from workbench.macos_app import main
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser()
-    parser.add_argument("outdir", type=Path)
-    build_app(
-        parser.parse_args().outdir,
-        "LightMeter",
+    main(
+        {"LightMeter": Path(__file__).with_name("capture.swift")},
         "NSCameraUsageDescription",
         "Measure light in the camera's view.",
-        Path(__file__).with_name("capture.swift"),
     )
