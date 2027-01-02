@@ -46,14 +46,15 @@ def poll[T](
     wait_first: bool,
     clock: Clock = time,
 ) -> Met[T] | NeverMet[T] | NeverRead:
-    """Call `read` every `interval` seconds until `until` holds for what it returns.
+    """Call `read` until `until` holds for what it returns, waiting `interval` seconds after each.
 
     A read that raises `unavailable` is skipped over. Anything else it raises ends the poll and
     reaches the caller. `wait_first` puts a wait before the first read, for a change that cannot be
     visible yet.
 
-    `budget` is in seconds and includes the time the reads take. The last wait is cut short to end
-    with it, so the last read is made when the budget runs out.
+    `budget` is in seconds and includes the time the reads take. A wait that would pass the end of
+    it is cut short, for one last read. No read starts after that, but one already under way can
+    finish later, so a poll can outlast its budget by the length of a read.
     """
     if interval <= 0 or budget <= 0:
         raise ValueError(f"interval and budget must be positive, not {interval} and {budget}")
