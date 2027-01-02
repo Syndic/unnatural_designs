@@ -62,6 +62,6 @@ how little it buys, are unchanged.
 - Introducing cgo later is a deliberate decision with visible cost, not a quiet drift — which is the
   point of enforcing the policy rather than merely stating it.
 - The check's scope is `go.work` members, so Go tooling pulled in as a Bazel module sits outside it.
-  `rules_python_gazelle_plugin` is the live example: its gazelle binary does not compile under the
-  pinned Go SDK (see `MODULE.bazel` and #239). That is a toolchain problem rather than a policy
-  violation, and `check_no_cgo.py` would not flag it either way.
+  The `.bazelrc` flag still reaches that tooling. `rules_python_gazelle_plugin` is the live example:
+  its gazelle binary uses cgo, so it does not compile here (see #239), though `check_no_cgo.py`
+  would not flag it.
