@@ -33,7 +33,8 @@ smoke test fails if `gh` reaches the image's PATH.
 VM, so it cannot reach the Bluetooth radio, the camera, macOS's privacy permissions, or Xcode and
 Apple's SDKs. Running or building such a tool happens on the host; everything else about it — its
 lint, any tests that don't touch the resource, its commit — stays in the container. That is not a
-licence to install on the host: host-only tools use what macOS and Xcode already ship.
+licence to install on the host: host-only tools use what macOS and Xcode already ship, and workbench
+tools may also use a current Python's standard library.
 
 ## Workbench
 

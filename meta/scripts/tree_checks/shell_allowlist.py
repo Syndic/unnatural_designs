@@ -126,7 +126,4 @@ PENDING: Final = {
         "codeql-all / Verify all codeql jobs passed": "#468",
         "govulncheck-all / Verify all govulncheck jobs passed": "#468",
     },
-    "workbench/ble_probe/build.sh": {"shell script": "#474"},
-    "workbench/light_meter/build.sh": {"shell script": "#474"},
-    "workbench/macos_app.sh": {"shell script": "#474"},
 }

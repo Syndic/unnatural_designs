@@ -1,7 +1,7 @@
 // Capture JPEG frames at a fixed rate and log per-frame mean color, with wall-clock timestamps.
 // Usage: LightMeter <outdir> <seconds> <fps> [lock]
 //   lock: let auto-exposure settle ~2 s, then lock exposure/white balance if the camera allows it.
-// Must run from the .app bundle that build.sh makes; see README.md.
+// Must run from the .app bundle that build.py makes; see README.md.
 import AVFoundation
 import CoreImage
 import Foundation
