@@ -149,11 +149,18 @@ class GitHub:
             ) from None
 
     def _request(self, method: str, path: str, payload: Any, accept: Collection[int]) -> Answer:
+        """`_exchange`, with the token kept out of whatever it raises."""
+        try:
+            return self._exchange(method, path, payload, accept)
+        except (GitHubError, ValueError) as error:
+            error.args = (str(error).replace(self._token, "***"),)
+            # `from None`, because a traceback would print the cause unredacted.
+            raise error from None
+
+    def _exchange(self, method: str, path: str, payload: Any, accept: Collection[int]) -> Answer:
         # Without the leading slash, a path could extend the host name it is appended to.
         if not re.fullmatch(r"/[!-~]*", path) or "#" in path:
-            raise ValueError(
-                self._redacted(f"not a percent-encoded path that starts with a slash: {path!r}")
-            )
+            raise ValueError(f"not a percent-encoded path that starts with a slash: {path!r}")
         if not all(400 <= status < 500 for status in accept):
             raise ValueError(f"only a 4xx can be accepted as an answer, not all of {accept}")
 
@@ -175,36 +182,27 @@ class GitHub:
         try:
             response = self._transport(request)
         except (OSError, http.client.HTTPException) as error:
-            # `from None`, here and below, because a traceback would print the cause unredacted.
             raise Unavailable(
-                self._redacted(f"no answer from GitHub to {asked}: {error or type(error).__name__}")
-            ) from None
+                f"no answer from GitHub to {asked}: {error or type(error).__name__}"
+            ) from error
 
         status = response.status
         answered = f"GitHub answered {status} to {asked}"
         if status >= 500:
-            raise Unavailable(self._redacted(answered + _explanation(response.body)))
+            raise Unavailable(answered + _explanation(response.body))
         if 300 <= status < 400:
-            raise Refused(
-                self._redacted(f"{answered}, a redirect, which would take the token elsewhere"),
-                status,
-            )
+            raise Refused(f"{answered}, a redirect, which would take the token elsewhere", status)
         if status >= 400 and status not in accept:
-            raise Refused(self._redacted(answered + _explanation(response.body)), status)
+            raise Refused(answered + _explanation(response.body), status)
 
         if 'rel="next"' in response.link:
-            raise Unusable(self._redacted(f"{answered} with one page of several"))
+            raise Unusable(f"{answered} with one page of several")
         if status in _NO_CONTENT:
             return Answer(status, None)
         try:
             return Answer(status, json.loads(response.body))
         except ValueError as error:
-            raise Unusable(
-                self._redacted(f"{answered} with a body that is not JSON: {error}")
-            ) from None
-
-    def _redacted(self, text: str) -> str:
-        return text.replace(self._token, "***")
+            raise Unusable(f"{answered} with a body that is not JSON: {error}") from error
 
 
 def _explanation(body: bytes) -> str:
