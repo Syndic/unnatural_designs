@@ -71,14 +71,6 @@ py_test(
     name = "test_custom_managers",
     size = "small",
     srcs = ["test_custom_managers.py"],
-    data = [
-        "//:composite_actions",
-        "//:renovate.json",
-    ],
     main = "test_custom_managers.py",
-    deps = [
-        ":custom_managers_lib",
-        "//meta/scripts/common:runfiles_root_lib",
-        "//meta/scripts/common:workflows_lib",
-    ],
+    deps = [":custom_managers_lib"],
 )

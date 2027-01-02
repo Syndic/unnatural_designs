@@ -254,3 +254,32 @@ py_test(
         "//meta/scripts/common:workspace_lib",
     ],
 )
+
+py_library(
+    name = "check_renovate_markers_lib",
+    srcs = ["check_renovate_markers.py"],
+    deps = [
+        "//meta/scripts/common:workspace_lib",
+        "//meta/scripts/renovate:custom_managers_lib",
+    ],
+)
+
+py_binary(
+    name = "check_renovate_markers",
+    srcs = ["check_renovate_markers.py"],
+    main = "check_renovate_markers.py",
+    deps = [
+        "//meta/scripts/common:workspace_lib",
+        "//meta/scripts/renovate:custom_managers_lib",
+    ],
+)
+
+# Fixtures only: the run over the real tree is the CI job's, since no target here holds every
+# tracked file.
+py_test(
+    name = "test_check_renovate_markers",
+    size = "small",
+    srcs = ["test_check_renovate_markers.py"],
+    main = "test_check_renovate_markers.py",
+    deps = [":check_renovate_markers_lib"],
+)

@@ -26,10 +26,7 @@
     },
     {
       "customType": "regex",
-      "managerFilePatterns": [
-        "/^go\\.work$/",
-        "/(^|/)go\\.mod$/"
-      ],
+      "managerFilePatterns": [ "/^go\\.work$/" ],
       "matchStrings": [ "^go (?<currentValue>\\d+\\.\\d+(?:\\.\\d+)?)" ],
       "datasourceTemplate": "golang-version",
       "depNameTemplate": "go"

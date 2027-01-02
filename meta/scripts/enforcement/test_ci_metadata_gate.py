@@ -33,6 +33,7 @@ _METADATA = {
     "go-work-check": "every go.mod against go.work's `use` entries",
     "adr-numbers-check": "ADR file names",
     "python-version-check": "every language-level declaration against //:.python-version",
+    "renovate-markers-check": "renovate.json's custom managers against the pins they track",
     "secrets-check": "the names of tracked files under secrets/",
     "ware-registry-check": "the ware registry against the version files and pattern sets it names",
     "version-file-check": "every registered ware's version file against its branch's rule",

@@ -119,6 +119,7 @@ RULES: Final[tuple[dict, ...]] = tuple(
                     {"context": "Module completeness check", "integration_id": 15368},
                     {"context": "No-cgo policy check", "integration_id": 15368},
                     {"context": "Python version consistency check", "integration_id": 15368},
+                    {"context": "Renovate marker coverage check", "integration_id": 15368},
                     {
                         "context": "Repository constraint enforcement manifest consistency check",
                         "integration_id": 15368,

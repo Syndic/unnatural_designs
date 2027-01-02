@@ -234,6 +234,7 @@ between them — see [What makes a check binding](#what-makes-a-check-binding) b
 | go.work consistency/completeness check | every Go module in the repo is registered in `go.work`                      |
 | ADR number uniqueness check            | ADR numbers are unique repo-wide and filenames are `NNNN-kebab-slug.md`     |
 | Python version consistency check       | every Python language-level declaration agrees with `//:.python-version`    |
+| Renovate marker coverage check         | every marker and custom manager in `renovate.json` tracks a real pin        |
 | Secrets check                          | `secrets/` contains no committed files other than `secrets.md`              |
 | Ware registry check                    | every ware has an importable name, a version that parses and a pattern set  |
 | Version file check                     | every ware's version file holds the version its branch calls for            |
@@ -458,6 +459,7 @@ match CI:
 | `ty` (type diagnostics)       | `*.py` files                      |
 | `check-modules`      | `go.mod`, `pyproject.toml`, `uv.lock`, workflow `.yml`, `.golangci.yml` |
 | `check-go-work`      | `go.mod`, `go.work`                        |
+| `check-renovate-markers` | `renovate.json` and the files its custom managers read |
 | `shellcheck`         | `*.sh` files                               |
 
 **Viewing coverage locally**: run `bazel coverage //...` from the repo root, then open the Command
@@ -510,15 +512,12 @@ difference matters when adding one:
   `python_version = "…"`). There is no marker comment to grep for, so these are easy to forget when
   auditing coverage.
 
-Either flavour fails **silently** when the regex stops matching: the pin never moves and Renovate
-says nothing. Both have happened here. The workflow clause used to be `[A-Za-z_-]*[Vv]ersion:`, which
-no SCREAMING_SNAKE key could satisfy, so the CI `ty` pin sat at an alpha while the devcontainer's
-advanced. The `MODULE.bazel` patterns used to require the version to be the *first* argument, which
-no real call site satisfied — and the `go_sdk` one matched an explanatory comment instead, yielding a
-phantom dependency that looked like coverage. Both are now written to tolerate argument order.
-
-When adding or editing a pattern, confirm it claims the sites you expect **and nothing else** before
-relying on it.
+Either flavour fails **silently** in Renovate when the regex stops matching: the pin never moves and
+Renovate says nothing. The `Renovate marker coverage check` job is what reports it: a marker no
+pattern reads, a pattern that finds no pin, or one that reads a comment as a pin. It can't see a
+structural pin that no pattern was written for, or that a pattern reads only some of its sites. So
+when adding or editing a structural pattern, confirm it claims every site you expect **and
+nothing else**.
 
 The same dependency pinned in several files is one dependency to Renovate: one branch, one PR,
 every site edited together — but only while the sites agree. Divergent current values are two
@@ -631,7 +630,7 @@ its field. Keep that true, or make the order deliberate — as the two language-
 do.
 
 - **Language toolchain SDKs** — the Go and Python version pins, tracked across `MODULE.bazel`,
-  `go.work`, per-module `go.mod`, [`.python-version`](.python-version), the devcontainer
+  `go.work`, [`.python-version`](.python-version), the devcontainer
   Dockerfile's `PYTHON_VERSION` arg, and the Go toolchain `version` *option* on the `go` feature in
   `devcontainer.json`. Note the option is a different dependency from the feature reference that
   carries it: `matchDepNames: ["go", "python"]` matches the toolchain option, not

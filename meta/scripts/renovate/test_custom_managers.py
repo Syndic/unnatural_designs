@@ -1,19 +1,22 @@
-"""Tests custom_managers.py, and holds every marker comment in a composite action to a custom
-manager in renovate.json that reads it.
+"""Tests for custom_managers.py."""
 
-Only composite actions are covered; a repo-wide check is
-https://github.com/Syndic/unnatural_designs/issues/241.
-"""
-
-import json
-import re
 import unittest
 
-from meta.scripts.common.runfiles_root import RUNFILES_ROOT
-from meta.scripts.common.workflows import composite_action_files
-from meta.scripts.renovate.custom_managers import extracted, renovate_regex
+from meta.scripts.renovate.custom_managers import (
+    custom_managers,
+    extracted,
+    readers,
+    renovate_regex,
+)
 
-_MARKER_RE = re.compile(r"#\s*renovate:")
+
+def manager(**overrides) -> dict:
+    return {
+        "customType": "regex",
+        "managerFilePatterns": ["/^a/.*\\.yml$/"],
+        "matchStrings": ["pin=(?<v>\\d+)"],
+        **overrides,
+    }
 
 
 class TestRenovateRegex(unittest.TestCase):
@@ -23,37 +26,57 @@ class TestRenovateRegex(unittest.TestCase):
     def test_lookbehinds_are_left_alone(self):
         self.assertIsNotNone(renovate_regex("(?<=a)(?<!b)(?<v>c)").search("ac"))
 
+    def test_anchors_are_the_ends_of_the_file(self):
+        self.assertIsNone(renovate_regex("^go").search("module x\ngo 1.2\n"))
+        self.assertIsNone(renovate_regex("go$").search("go\n"))
+        self.assertIsNotNone(renovate_regex("go$").search("go"))
+
+    def test_an_escaped_or_bracketed_token_is_a_literal(self):
+        self.assertIsNotNone(renovate_regex("\\$x").search("$x"))
+        self.assertIsNotNone(renovate_regex("[$]x[^\\]$]").search("$xy"))
+        self.assertIsNotNone(renovate_regex("\\(?<a").search("(<a"))
+
+    def test_digits_and_word_characters_are_ascii(self):
+        self.assertIsNone(renovate_regex("\\d|\\w").search("\u0663\u00e9"))
+
+
+class TestCustomManagers(unittest.TestCase):
+    def test_a_manager_it_cannot_read_is_refused(self):
+        for unreadable in (
+            {"customType": "jsonata"},
+            {"matchStringsStrategy": "recursive"},
+            {"matchStringsStrategy": "combination"},
+        ):
+            with self.subTest(unreadable), self.assertRaises(ValueError):
+                custom_managers({"customManagers": [manager(**unreadable)]})
+
+    def test_having_none_is_refused(self):
+        with self.assertRaises(ValueError):
+            custom_managers({"customManagers": []})
+
+    def test_the_default_strategy_can_be_spelled_out(self):
+        managers = [manager(matchStringsStrategy="any")]
+        self.assertEqual(custom_managers({"customManagers": managers}), managers)
+
 
 class TestExtracted(unittest.TestCase):
     def setUp(self):
-        manager = {"managerFilePatterns": ["/^a/.*\\.yml$/"], "matchStrings": ["pin=(?<v>\\d+)"]}
-        self.config = {"customManagers": [manager]}
+        self.config = {"customManagers": [manager()]}
 
     def test_only_a_manager_that_reads_the_file_extracts_from_it(self):
         found = extracted(self.config, "a/x.yml", "pin=1 pin=2")
         self.assertEqual([match.group("v") for match in found], ["1", "2"])
         self.assertEqual(extracted(self.config, "b/x.yml", "pin=1"), [])
 
+    def test_any_file_pattern_makes_a_manager_a_reader(self):
+        both = manager(managerFilePatterns=["/^x$/", "/^y$/"])
+        config = {"customManagers": [both, manager()]}
+        self.assertEqual(readers(config, "y"), [both])
+
     def test_a_glob_is_refused(self):
-        config = {"customManagers": [{"managerFilePatterns": ["a/**"], "matchStrings": []}]}
+        config = {"customManagers": [manager(managerFilePatterns=["a/**"])]}
         with self.assertRaises(ValueError):
             extracted(config, "a/x.yml", "")
-
-
-class TestCompositeActionPins(unittest.TestCase):
-    def test_every_marker_is_read_by_a_custom_manager(self):
-        config = json.loads((RUNFILES_ROOT / "renovate.json").read_text(encoding="utf-8"))
-        markers = 0
-        for action in composite_action_files(RUNFILES_ROOT):
-            path = action.relative_to(RUNFILES_ROOT).as_posix()
-            text = action.read_text(encoding="utf-8")
-            read = {match.start() for match in extracted(config, path, text)}
-            for marker in _MARKER_RE.finditer(text):
-                markers += 1
-                line = text.count("\n", 0, marker.start()) + 1
-                with self.subTest(marker=f"{path}:{line}"):
-                    self.assertIn(marker.start(), read, "no custom manager reads this pin")
-        self.assertTrue(markers, "no marker comment in any composite action; this test is vacuous")
 
 
 if __name__ == "__main__":
