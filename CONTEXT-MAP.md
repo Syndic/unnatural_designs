@@ -68,8 +68,8 @@ in their own sense, since each context's vocabulary is its own.
 ## Not yet contexts
 
 `//apps/`, `//libs/`, and `//services/` are scaffolding: each carries a `BUILD.bazel`
-holding nothing but a one-line comment. Add a `CONTEXT.md` under one when it gains code, and
-register it above in the same change.
+holding nothing but a one-line comment. Add a context's `CONTEXT.md` when that context gains code,
+and register it above in the same change.
 
 **Sunset projector control** — `libs/sunset_projector/`, `tools/sunset_projector/`,
 `apps/sunset_projector/` — holds documentation only: the device's Bluetooth protocol
@@ -88,6 +88,5 @@ decisions to record, so it gets no `CONTEXT.md` and is not expected to grow one.
 later investigations ([its README](workbench/README.md)). Each tool serves whichever context is
 being developed, and none models a domain of its own, so it gets no `CONTEXT.md` either.
 
-`//docs/` holds documentation that belongs to the repo as a whole or to no single package. Its terms
-are the root glossary's or those of the context a document is about, and its `docs/adr/` is the
-repo-wide set, so it gets no `CONTEXT.md` of its own.
+`//docs/` holds documentation and models no domain of its own, and its `adr/` is the repo-wide set,
+so it gets no `CONTEXT.md` either.

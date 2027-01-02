@@ -46,8 +46,8 @@ required only through its fan-in lives in CLAUDE.md.
 
 ## File structure
 
-This repo is multi-context. `CONTEXT-MAP.md` says what a context is, and which directories are
-contexts, which are scaffolding awaiting one, and which will never be one.
+This repo is multi-context. `CONTEXT-MAP.md` says what a context is, when one gets its `CONTEXT.md`,
+and which directories are contexts, which are scaffolding awaiting one, and which will never be one.
 
 This is a template, not a listing of the tree: `<context>/` stands for each context's directory, and
 either entry under it may not exist yet.
@@ -62,9 +62,6 @@ either entry under it may not exist yet.
     └── docs/adr/       ← decisions scoped to the context
 ```
 
-Add a context's `CONTEXT.md` when that context gains code, and register it in `CONTEXT-MAP.md` in
-the same change.
-
 Markdown docs are not Bazel targets, so adding one needs no `BUILD.bazel` edit. If a test ever reads
 one as data, add it to an `exports_files` block in that package.
 
@@ -76,11 +73,11 @@ glossary explicitly avoids.
 
 Glossaries come in two levels, like ADRs; `CONTEXT-MAP.md` states which terms go where. To resolve
 a term, check both levels, not whichever you reach first. Inside a context, check that context's
-glossary alongside the root. A file outside every context (`.github/`, `.devcontainer/`, the root
-docs) has no glossary of its own but still uses contexts' terms — `.devcontainer/` is a **Consumer**
-of `meta/`'s **Base image** — so check the root and every context glossary `CONTEXT-MAP.md` lists.
-If a word turns up in two contexts' glossaries, the file's subject decides which sense it means. A
-term defined at both levels is a defect to flag, not a precedence question.
+glossary alongside the root. A file outside every context (`.github/`, `.devcontainer/`, `docs/`,
+the root docs) has no glossary of its own but still uses contexts' terms — `.devcontainer/` is a
+**Consumer** of `meta/`'s **Base image** — so check the root and every context glossary
+`CONTEXT-MAP.md` lists. If a word turns up in two contexts' glossaries, the file's subject decides
+which sense it means. A term defined at both levels is a defect to flag, not a precedence question.
 
 If the concept you need isn't in the glossary yet, that's a signal: either you're inventing language
 the project doesn't use (reconsider) or there's a real gap (note it for `/domain-modeling`).
