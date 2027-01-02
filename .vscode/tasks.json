@@ -130,6 +130,33 @@
       }
     },
     {
+      "label": "check: go version",
+      "type": "shell",
+      "command": "python3",
+      "args": ["-m", "meta.scripts.tree_checks.check_go_version"],
+      "presentation": {
+        "reveal": "silent",
+        "panel": "dedicated",
+        "showReuseMessage": false,
+        "clear": true,
+        "revealProblems": "onProblem"
+      },
+      "problemMatcher": {
+        "owner": "check-go-version",
+        "source": "check_go_version",
+        "fileLocation": ["relative", "${workspaceFolder}"],
+        "severity": "error",
+        "pattern": {
+          "regexp": "^(\\S+):(\\d+):(\\d+)-(\\d+):\\s+(.+)$",
+          "file": 1,
+          "line": 2,
+          "column": 3,
+          "endColumn": 4,
+          "message": 5
+        }
+      }
+    },
+    {
       "label": "Bazel Build all",
       "detail": "bazel build //...",
       "type": "process",

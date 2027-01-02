@@ -1,6 +1,9 @@
 load("@rules_python//python:defs.bzl", "py_test")
 load("@unnatural_designs_pypi//:requirements.bzl", "requirement")
 
+# Read by //meta/scripts/tree_checks:test_check_go_version, for the Go version it installs.
+exports_files(["devcontainer.json"])
+
 # The host stub is shell (it runs before any container exists), but its decision logic is
 # unit-tested from Python so it rides the authoritative `bazel test //...` gate. The shared
 # library it feeds is tested in //meta/devcontainer_base.

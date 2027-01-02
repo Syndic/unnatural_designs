@@ -13,6 +13,7 @@ without blocking).
 | `check_adr_numbers.py`  | ADR numbers are unique repo-wide and filenames are `NNNN-kebab-slug.md`         | `ci.yml`                      | —                     | `check: adr numbers`              |
 | `check_secrets_dir.py`  | `secrets/` contains no committed files other than `secrets.md`                                 | `ci.yml`                      | `check-secrets-dir`   | —                                 |
 | `check_python_version.py` | Every Python language-level declaration agrees with `//:.python-version` (see below)          | `ci.yml`                      | —                     | `check: python version`           |
+| `check_go_version.py`   | Every Go version declaration agrees with `go.work`'s `go` line (see below)                     | `ci.yml`                      | —                     | `check: go version`               |
 | `check_composite_action_scripts.py` | shellcheck is clean over every composite action's shell `run:` steps, as actionlint checks workflows' | `ci.yml` (`actionlint`) | —                     | —                                 |
 | `check_shell_allowlist.py` | Every piece of shell in the tree is named in `shell_allowlist.py`, and no entry's shell is gone | `ci.yml` | —                     | —                                 |
 
@@ -71,6 +72,11 @@ the job defines as a plain list — and that list must contain the pin. A job ma
 versions than the pin (testing a member across its supported range, #272) but never fewer.
 Otherwise the level just moves into a list nothing verifies, and the job silently stops exercising
 the version the rest of the repo targets as soon as the pin advances.
+
+`check_go_version.py` is its Go counterpart. The canonical version is `go.work`'s, because that is
+the file `setup-go` reads. `MODULE.bazel`'s `go_sdk.download` calls and the devcontainer's `go`
+feature must equal it. A module's `go.mod` declares the oldest Go that module supports, so it may
+trail the pin and fails only above it.
 
 `test_precommit_config.py` has no script half. It asserts that README's pre-commit hook table, and
 the paragraph that classifies each hook, still agree with `.pre-commit-config.yaml`, and that every

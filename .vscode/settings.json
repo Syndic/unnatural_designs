@@ -64,6 +64,12 @@
       ".github/workflows/*.yaml",
       ".github/actions/**/action.yml",
       ".github/actions/**/action.yaml"
+    ],
+    "check: go version": [
+      "go.work",
+      "MODULE.bazel",
+      ".devcontainer/devcontainer.json",
+      "**/go.mod"
     ]
   },
   "triggerTaskOnSave.showStatusBarToggle": true,

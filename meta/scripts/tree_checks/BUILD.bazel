@@ -254,3 +254,35 @@ py_test(
         "//meta/scripts/common:workspace_lib",
     ],
 )
+
+py_library(
+    name = "check_go_version_lib",
+    srcs = ["check_go_version.py"],
+    deps = [
+        "//meta/scripts/common:jsonc_lib",
+        "//meta/scripts/common:workspace_lib",
+    ],
+)
+
+py_binary(
+    name = "check_go_version",
+    srcs = ["check_go_version.py"],
+    main = "check_go_version.py",
+    deps = [":check_go_version_lib"],
+)
+
+py_test(
+    name = "test_check_go_version",
+    size = "small",
+    srcs = ["test_check_go_version.py"],
+    data = [
+        "//:MODULE.bazel",
+        "//.devcontainer:devcontainer.json",
+        "//:go.work",
+    ],
+    main = "test_check_go_version.py",
+    deps = [
+        ":check_go_version_lib",
+        "//meta/scripts/common:runfiles_root_lib",
+    ],
+)

@@ -18,6 +18,10 @@ exports_files([
     # //meta/scripts/tree_checks:test_check_python_version so its sweep over the repo's real YAML
     # compares against the same value CI does.
     ".python-version",
+    # The Go pin and Bazel's copy of it, read by
+    # //meta/scripts/tree_checks:test_check_go_version so its parsing is held to the real files.
+    "MODULE.bazel",
+    "go.work",
     # Renovate's config, read by the tests in //meta/scripts/renovate and by
     # //.devcontainer:test_devcontainer_config. A mistake in it fails silently: Renovate groups
     # differently, or stops moving a pin, and reports nothing.

@@ -115,6 +115,7 @@ RULES: Final[tuple[dict, ...]] = tuple(
                     {"context": "Detect devcontainer changes", "integration_id": 15368},
                     {"context": "File classification check", "integration_id": 15368},
                     {"context": "Gazelle BUILD file check", "integration_id": 15368},
+                    {"context": "Go version consistency check", "integration_id": 15368},
                     {"context": "MODULE.bazel.lock freshness", "integration_id": 15368},
                     {"context": "Module completeness check", "integration_id": 15368},
                     {"context": "No-cgo policy check", "integration_id": 15368},
