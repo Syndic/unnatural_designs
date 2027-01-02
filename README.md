@@ -505,10 +505,13 @@ difference matters when adding one:
   so both `version:` and `TY_VERSION:` are tracked.
   A Dockerfile digest pin is the one variant: its marker adds `digestVersion=<version>` and the
   `ARG` holds a sha512 (see "Release binaries" under [Dev Environment](#dev-environment)).
-- **Structural** — the two `MODULE.bazel` patterns, which carry `datasourceTemplate`/`depNameTemplate`
-  in the config and match the pin site directly (`go_sdk.download(… version = "…")`, and any
-  `python_version = "…"`). There is no marker comment to grep for, so these are easy to forget when
-  auditing coverage.
+- **Structural** — three patterns, which carry `datasourceTemplate`/`depNameTemplate` in the config
+  and match the pin site directly: `go_sdk.download(… version = "…")` in `MODULE.bazel`, any
+  `python_version = "…"` in `MODULE.bazel`, and the `go` directive in `go.work`. There is no marker
+  comment to grep for, so these are easy to forget when auditing coverage. The `go` pattern also
+  selects every `go.mod` but reads nothing there: its `^` matches only at the start of the file,
+  where a `go.mod` has its `module` line. Nothing is lost by that, since a module's `go` directive
+  declares a minimum rather than a pin.
 
 Either flavour fails **silently** when the regex stops matching: the pin never moves and Renovate
 says nothing. Both have happened here. The workflow clause used to be `[A-Za-z_-]*[Vv]ersion:`, which
@@ -591,10 +594,28 @@ Three grouping exceptions in [`renovate.json`](renovate.json)'s `packageRules` k
 atomic. Each is scoped with `matchUpdateTypes: ["major"]` so it cannot overlap the minor/patch
 catch-all, and the order those three appear in does not matter.
 
+- **Language toolchain SDKs** — the Go and Python version pins, tracked across `MODULE.bazel`,
+  `go.work`, [`.python-version`](.python-version), the devcontainer Dockerfile's `PYTHON_VERSION`
+  arg, and the Go toolchain `version` *option* on the `go` feature in `devcontainer.json`. Note the
+  option is a different dependency from the feature reference that carries it:
+  `matchDepNames: ["go", "python"]` matches the toolchain option, not
+  `ghcr.io/devcontainers/features/go`, so a feature-package major lands ungrouped on its own PR.
+  Two Python sites are reached by *stock* managers rather than custom regexes, and both are named
+  in the rule's `matchManagers` for that reason: **`pyenv`** reads `.python-version`, and
+  **`pep621`** reads `pyproject.toml`'s `requires-python`. Omitting either splits a Python major
+  into two PRs — and because `check_python_version.py` compares those sites against each other, it
+  then fails *both*: the group PR on the site left behind, the solo PR on the sites that moved
+  without it. Neither merges without a hand edit.
+- **`ruff`** — pinned in both the devcontainer Dockerfile and the CI workflow. (`pyproject.toml`
+  holds ruff's *config*, not its version.)
+- **Bazel toolchains and rulesets** — `bazel_dep` majors. Rulesets that must advance in lockstep
+  (`rules_go` with `bazel-gazelle`, say) resolve against one another, so splitting their majors
+  into separate PRs yields a `MODULE.bazel.lock` that cannot be regenerated until both land.
+
 Two more, `Go language version` and `Python language version`, **do** overlap the catch-all, and are
-the deliberate exception to the rule the previous paragraph would otherwise state. Renovate merges
-every matching rule in order and the last writer wins, so each has to sit *after* the catch-all or
-its minors fall back into the batch. The overlap is unavoidable rather than sloppy: a toolchain's
+the deliberate exception to keeping groups from overlapping it. Renovate merges every matching rule
+in order and the last writer wins, so each has to sit *after* the catch-all or its minors fall back
+into the batch. The overlap is unavoidable rather than sloppy: a toolchain's
 *patch* bumps stay batched while its *minor* bumps leave it, and no single rule expresses
 "minor-or-patch except a toolchain's minor". Why each is worth the overlap is a tool that lags a new
 minor:
@@ -613,7 +634,13 @@ minors —
 holds it, selecting every grouping rule that can match a minor or patch update rather than a list of
 names.
 
-Two rules set no `groupName` at all. `matchManagers: ["devcontainer"]` with `pinDigests: false`
+The last group, `devcontainer base image`, overlaps nothing: it matches only `digest` updates of the
+upstream Debian image that `MODULE.bazel` pulls with `oci.pull`, and the catch-all matches no digest
+updates. That base is pinned to a rolling tag, so a moved tag is its routine update rather than the
+warning sign it is for an action. Why it stays out of the batch is in
+[`meta/devcontainer_base/README.md`](meta/devcontainer_base/README.md), under "Build and publish".
+
+Three rules set no `groupName` at all. `matchManagers: ["devcontainer"]` with `pinDigests: false`
 turns off digest pinning for devcontainer features (the reason is in
 [`.claude/CLAUDE.md`](.claude/CLAUDE.md), under "plumbing and feature pins"). `ruff` carries
 `minimumReleaseAge: "1 hour"`, because the version Renovate reads and the binary CI installs come
@@ -624,29 +651,16 @@ pins a version the action cannot find, and the `ruff` job fails before it lints 
 did on the 0.16.4 bump, 35 seconds before the manifest caught up. An hour is a wide margin over the
 observed lag and still lands the bump the same day. Under the default `internalChecksFilter` of
 `strict`, a too-new ruff is left out of the group PR entirely rather than holding the rest of it
-back, and joins on the next run once it has aged in.
+back, and joins on the next run once it has aged in. The third sets `enabled: false` on
+`ghcr.io/syndic/unnatural_designs-devcontainer-base`, the image the devcontainer Dockerfile `FROM`s,
+so Renovate never proposes a bump for that pin. It is a derived file here, not a dependency; see
+"Consuming the image" in the same README.
 
-Both rules overlap the grouping rules, which is harmless because each is the only rule that touches
-its field. Keep that true, or make the order deliberate — as the two language-version groups above
-do.
-
-- **Language toolchain SDKs** — the Go and Python version pins, tracked across `MODULE.bazel`,
-  `go.work`, per-module `go.mod`, [`.python-version`](.python-version), the devcontainer
-  Dockerfile's `PYTHON_VERSION` arg, and the Go toolchain `version` *option* on the `go` feature in
-  `devcontainer.json`. Note the option is a different dependency from the feature reference that
-  carries it: `matchDepNames: ["go", "python"]` matches the toolchain option, not
-  `ghcr.io/devcontainers/features/go`, so a feature-package major lands ungrouped on its own PR.
-  Two Python sites are reached by *stock* managers rather than custom regexes, and both are named
-  in the rule's `matchManagers` for that reason: **`pyenv`** reads `.python-version`, and
-  **`pep621`** reads `pyproject.toml`'s `requires-python`. Omitting either splits a Python major
-  into two PRs — and because `check_python_version.py` compares those sites against each other, it
-  then fails *both*: the group PR on the site left behind, the solo PR on the sites that moved
-  without it. Neither merges without a hand edit.
-- **`ruff`** — pinned in both the devcontainer Dockerfile and the CI workflow. (`pyproject.toml`
-  holds ruff's *config*, not its version.)
-- **Bazel toolchains and rulesets** — `bazel_dep` majors. Rulesets that must advance in lockstep
-  (`rules_go` with `bazel-gazelle`, say) resolve against one another, so splitting their majors
-  into separate PRs yields a `MODULE.bazel.lock` that cannot be regenerated until both land.
+These three can match a dependency that a grouping rule also matches, which is harmless because each
+is the only rule that sets its field: Renovate merges matching rules field by field. Keep that true,
+or make the order deliberate — as the two language-version groups above do.
+[`//meta/scripts/renovate:test_renovate_grouping`](meta/scripts/renovate/test_renovate_grouping.py)
+fails when another rule sets one of those fields.
 
 The catch-all matches the stock `group:allNonMajor` preset, but is written out rather than pulled
 in via `extends`, because a preset's `packageRules` merge in *ahead* of the repo's own and the

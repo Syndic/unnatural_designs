@@ -1,4 +1,4 @@
-"""Holds the Renovate rules whose correctness depends on where they sit in the file.
+"""Holds the Renovate rules whose correctness depends on the other rules in the file.
 
 Renovate merges every matching `packageRule` in order and the last writer wins. The three `major`
 grouping rules are scoped so they cannot overlap the minor/patch catch-all, so their order is free.
@@ -19,15 +19,19 @@ the batch while its *minor* bumps leave it, and no single rule expresses "minor-
 toolchain's minor". See README's "Dependency updates" and .claude/CLAUDE.md "CodeQL runs as advanced
 setup".
 
-The second rule is the one disabling the devcontainer base-image *pin*. Same ordering hazard, and
-the same silence: ahead of the catch-all it is overwritten, and Renovate starts proposing bumps to
-a derived file that three other callers already keep current. Not to be confused with the
+A rule that sets no `groupName` can sit anywhere, but only while no other rule sets the same field:
+Renovate merges field by field, so the last writer wins per field. Nothing would report a second
+writer either, so that is held here too.
+
+The rule disabling the devcontainer base-image *pin* is one of those, and its content is held as
+well: without it Renovate proposes bumps to a derived file. Not to be confused with the
 `devcontainer base image` group, which is a different dependency — the upstream Debian base the
 image is assembled over, which Renovate is *supposed* to bump.
 """
 
 import json
 import unittest
+from collections import Counter
 from typing import ClassVar
 
 from meta.scripts.common.runfiles_root import RUNFILES_ROOT
@@ -102,6 +106,25 @@ def misordered_groups(rules: list[dict]) -> list[str]:
     return [rules[i]["groupName"] for i in overlapping if i < catch_all]
 
 
+def contested_fields(rules: list[dict]) -> list[str]:
+    """Every field a rule with no `groupName` sets that another rule sets too.
+
+    Raises when every rule has a `groupName`, since `[]` would then be a pass that checked nothing.
+    """
+    writers = Counter(field for rule in rules for field in rule if _is_setting(field))
+    ungrouped = [rule for rule in rules if "groupName" not in rule]
+    if not ungrouped:
+        raise AssertionError("every rule sets a `groupName`, so there is nothing to check")
+    return sorted(
+        {field for rule in ungrouped for field in rule if _is_setting(field) and writers[field] > 1}
+    )
+
+
+def _is_setting(field: str) -> bool:
+    """Whether a rule's key is config it applies, rather than a matcher or a comment."""
+    return not field.startswith("match") and field != "description"
+
+
 class GroupOrderingTest(unittest.TestCase):
     def setUp(self):
         self.rules = package_rules()
@@ -156,6 +179,46 @@ class MisorderedGroupsTest(unittest.TestCase):
             misordered_groups([self._CATCH_ALL, {"matchManagers": ["x"], "pinDigests": False}])
 
 
+class UngroupedRulesTest(unittest.TestCase):
+    def test_no_other_rule_sets_an_ungrouped_rules_field(self):
+        self.assertEqual(
+            contested_fields(package_rules()),
+            [],
+            "two rules now set the same field, so wherever both match, their order in "
+            "renovate.json decides which one applies. Make that order deliberate and hold it here, "
+            'then update the README\'s "Dependency updates"',
+        )
+
+
+class ContestedFieldsTest(unittest.TestCase):
+    """The predicate over synthetic rule lists, so each edge case is shown to fail."""
+
+    def test_a_field_two_rules_set_is_reported_in_either_order(self):
+        disable = {"matchPackageNames": ["x"], "enabled": False}
+        group = {"matchUpdateTypes": ["minor"], "groupName": "g", "enabled": True}
+        self.assertEqual(contested_fields([disable, group]), ["enabled"])
+        self.assertEqual(contested_fields([group, disable]), ["enabled"])
+
+    def test_shared_matchers_and_descriptions_are_not_settings(self):
+        rules = [
+            {"description": "a", "matchDepNames": ["x"], "enabled": False},
+            {"description": "b", "matchDepNames": ["x"], "groupName": "g"},
+        ]
+        self.assertEqual(contested_fields(rules), [])
+
+    def test_a_field_only_grouping_rules_share_is_fine(self):
+        rules = [
+            {"groupName": "a", "groupSlug": "a"},
+            {"groupName": "b", "groupSlug": "b"},
+            {"matchDepNames": ["x"], "enabled": False},
+        ]
+        self.assertEqual(contested_fields(rules), [])
+
+    def test_nothing_to_check_fails(self):
+        with self.assertRaises(AssertionError):
+            contested_fields([{"groupName": "g"}])
+
+
 class ToolchainMinorGroupingTest(unittest.TestCase):
     def setUp(self):
         self.rules = package_rules()
@@ -183,10 +246,7 @@ class ToolchainMinorGroupingTest(unittest.TestCase):
 
 
 class BaseImagePinDisabledTest(unittest.TestCase):
-    """The pin is a derived file, so a Renovate PR against it is noise fighting three other
-    callers. The rule that says so is subject to the same last-writer-wins ordering as the
-    language-version groups.
-    """
+    """The pin is a derived file, so a Renovate PR against it is noise fighting its real callers."""
 
     def setUp(self):
         self.rules = package_rules()
@@ -200,16 +260,6 @@ class BaseImagePinDisabledTest(unittest.TestCase):
             "tree already determines, one publish later",
         )
         self.assertEqual(rule.get("matchDatasources"), ["docker"])
-
-    def test_the_disable_is_ordered_after_the_catch_all(self):
-        """The whole rule is inert if this is false, and nothing else would say so."""
-        self.assertGreater(
-            index_of_pin_rule(self.rules),
-            index_of_group(self.rules, _CATCH_ALL_GROUP),
-            "Renovate's last matching rule wins, so a disable ahead of the "
-            f"`{_CATCH_ALL_GROUP}` catch-all is overwritten by it and Renovate resumes proposing "
-            "digest bumps to a derived file",
-        )
 
     def test_the_upstream_base_group_is_a_different_dependency(self):
         """Guards the confusion this pair invites: one is disabled, the other is deliberate."""
