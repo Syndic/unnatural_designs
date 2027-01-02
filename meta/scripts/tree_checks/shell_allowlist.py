@@ -94,7 +94,7 @@ PENDING: Final = {
         "selftest / Decide whether the exercise runs": "#470",
         "selftest / Create scratch branch at the checked-out commit": "#470",
         "selftest / Assert a signed commit landed with the expected content": "#470",
-        "selftest / Assert the no-diff run was a no-op": "#470",
+        "selftest / Assert the no-diff and empty-list runs were no-ops": "#470",
         "selftest / Assert only the changed path was committed": "#470",
     },
     ".github/workflows/renovate-run-after-automerge.yml": {

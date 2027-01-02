@@ -21,7 +21,8 @@ inputs:
     description: >-
       Newline-separated list of file paths to commit (relative to repo root).
       Each path is independently diff-checked; only changed files end up in the
-      mutation's `fileChanges.additions`.
+      mutation's `fileChanges.additions`. Blank lines are ignored, and an empty
+      list commits nothing.
     required: true
   commit-message:
     description: Commit message headline.
