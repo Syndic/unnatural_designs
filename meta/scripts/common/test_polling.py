@@ -62,25 +62,19 @@ class PollTest(unittest.TestCase):
         self.assertEqual(self._poll("a", "b", "c", "done"), Met("done"))
 
     def test_never_met_gives_the_last_value(self):
-        result = self._poll("a", "b", "c", "d", "e")
-        self.assertIsInstance(result, NeverMet)
-        self.assertEqual(result, NeverMet("d"))
+        self.assertEqual(self._poll("a", "b", "c", "d", "e"), NeverMet("d"))
         self.assertEqual(self.reads, [0, 20, 40, 60])
 
     def test_never_readable_gives_the_last_error(self):
         last = _Down("last")
-        result = self._poll(_Down("first"), last)
-        self.assertIsInstance(result, NeverRead)
-        self.assertEqual(result, NeverRead(last))
+        self.assertEqual(self._poll(_Down("first"), last), NeverRead(last))
         self.assertEqual(self.reads, [0, 20, 40, 60])
 
     def test_one_unavailable_read_is_skipped_over(self):
         self.assertEqual(self._poll("busy", _Down(), "done"), Met("done"))
 
     def test_an_unavailable_read_does_not_hide_an_earlier_value(self):
-        result = self._poll("busy", _Down())
-        self.assertIsInstance(result, NeverMet)
-        self.assertEqual(result, NeverMet("busy"))
+        self.assertEqual(self._poll("busy", _Down()), NeverMet("busy"))
 
     def test_a_refusal_ends_it_at_once(self):
         with self.assertRaises(_Refused):
@@ -100,6 +94,10 @@ class PollTest(unittest.TestCase):
     def test_the_budget_includes_the_reads(self):
         self._poll("busy", read_takes=25)
         self.assertEqual(self.reads, [0, 45])
+
+    def test_results_with_the_same_value_are_told_apart(self):
+        """The `assertEqual`s above rely on it."""
+        self.assertNotEqual(Met("x"), NeverMet("x"))
 
     def test_a_poll_that_could_not_wait_is_refused(self):
         for bad in ({"interval": 0}, {"budget": 0}, {"budget": -1}):

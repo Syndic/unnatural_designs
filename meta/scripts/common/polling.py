@@ -2,7 +2,8 @@
 
 import time
 from collections.abc import Callable
-from typing import NamedTuple, Protocol
+from dataclasses import dataclass
+from typing import Protocol
 
 
 class Clock(Protocol):
@@ -13,19 +14,23 @@ class Clock(Protocol):
     def sleep(self, seconds: float, /) -> None: ...
 
 
-class Met[T](NamedTuple):
+# Dataclasses rather than NamedTuples, whose equality ignores the type: `Met(x) == NeverMet(x)`.
+@dataclass(frozen=True)
+class Met[T]:
     """The condition held for `value`."""
 
     value: T
 
 
-class NeverMet[T](NamedTuple):
+@dataclass(frozen=True)
+class NeverMet[T]:
     """Something was read, and the condition never held. `value` is the last thing read."""
 
     value: T
 
 
-class NeverRead(NamedTuple):
+@dataclass(frozen=True)
+class NeverRead:
     """Every read failed as unavailable, the last with `error`."""
 
     error: Exception
